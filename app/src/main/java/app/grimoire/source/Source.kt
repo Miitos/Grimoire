@@ -25,9 +25,9 @@ data class SeriesSummary(
 /** The kind of comic, as the sites sort them: Japanese manga, Korean manhwa (webtoon), Chinese manhua. */
 enum class SeriesType(val label: String) { MANGA("Manga"), MANHWA("Webtoon"), MANHUA("Manhua") }
 
-/** Orders of Découvrir and Recherche. */
+/** Orders of Explorer. */
 enum class Sort(val label: String) {
-    POPULAR("Popularité"), LATEST("Nouveautés"), RECENT("Ajouts récents"), ALPHA("A → Z"), CHAPTERS("Plus de chapitres")
+    POPULAR("Populaires"), LATEST("Nouveaux chapitres"), RECENT("Ajouts récents"), ALPHA("A → Z"), CHAPTERS("Plus longs")
 }
 
 /** Ranges of the number of chapters. */

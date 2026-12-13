@@ -85,6 +85,9 @@ fun SeriesCell(
     enabled: Boolean = true,
     progress: Float? = null,
     tag: String? = null,
+    rank: Int? = null,
+    inLibrary: Boolean? = null,
+    onToggle: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -97,7 +100,29 @@ fun SeriesCell(
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).clip(shape).border(1.5.dp, ink, shape)) {
             Cover(cover, source, Modifier.matchParentSize())
-            if (tag != null) Box(Modifier.align(Alignment.TopStart).padding(6.dp)) { Tag(tag) }
+            if (tag != null) Box(Modifier.align(Alignment.BottomStart).padding(6.dp)) { Tag(tag) }
+            if (rank != null) {
+                Text(
+                    "$rank", color = MaterialTheme.colorScheme.surface, fontFamily = TitleFont, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp))
+                        .background(ink).padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+            if (inLibrary != null) {
+                val paper = MaterialTheme.colorScheme.surface
+                Surface(
+                    onClick = onToggle, shape = CircleShape, color = if (inLibrary) ink else paper, contentColor = if (inLibrary) paper else ink,
+                    border = BorderStroke(1.5.dp, ink), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (inLibrary) Icons.Default.Check else Icons.Default.Add,
+                            if (inLibrary) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque", Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
             if (badge != null) {
                 Text(
                     badge, color = MaterialTheme.colorScheme.surface, fontWeight = FontWeight.Bold, fontSize = 12.sp,
@@ -120,47 +145,6 @@ fun ReadBar(progress: Float, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant)) {
         Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp).background(MaterialTheme.colorScheme.primary))
     }
-}
-
-/** One series in a list (Découvrir): rank, small cover, title, details, and an add button. */
-@Composable
-fun SeriesRow(
-    title: String,
-    cover: String?,
-    source: String,
-    meta: String?,
-    rank: Int? = null,
-    inLibrary: Boolean? = null,
-    onToggle: () -> Unit = {},
-    onClick: () -> Unit,
-) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val paper = MaterialTheme.colorScheme.surface
-    val shape = RoundedCornerShape(5.dp)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (rank != null) {
-            Text("$rank", fontFamily = TitleFont, fontWeight = FontWeight.Bold, fontSize = 19.sp, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
-        }
-        Cover(cover, source, Modifier.width(56.dp).aspectRatio(0.7f).clip(shape).border(1.5.dp, ink, shape))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (meta != null) Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (inLibrary != null) {
-            Surface(
-                onClick = onToggle, shape = CircleShape, color = if (inLibrary) ink else paper, contentColor = if (inLibrary) paper else ink,
-                border = BorderStroke(1.5.dp, ink), modifier = Modifier.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(if (inLibrary) Icons.Default.Check else Icons.Default.Add, if (inLibrary) "Retirer de la bibliothèque" else "Ajouter à la bibliothèque")
-                }
-            }
-        }
-    }
-    HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 fun relativeDay(at: Long, now: Long = System.currentTimeMillis()): String {

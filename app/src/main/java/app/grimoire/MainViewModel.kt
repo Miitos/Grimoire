@@ -54,8 +54,8 @@ sealed interface Screen {
     data class Web(val url: String, val title: String) : Screen
 }
 
-/** The "Lecture" section's tabs. */
-enum class Tab(val label: String) { LIBRARY("Bibliothèque"), DISCOVER("Découvrir"), SEARCH("Recherche") }
+/** The home screen's tabs (Paramètres opens its own screen). */
+enum class Tab(val label: String) { LIBRARY("Bibliothèque"), EXPLORE("Explorer") }
 
 /** The three shelves, kept apart everywhere: Japanese mangas, webtoons (manhwas, manhuas), books. */
 enum class Category(val label: String, val types: Set<SeriesType>) {
@@ -70,11 +70,6 @@ enum class Category(val label: String, val types: Set<SeriesType>) {
             else -> WEBTOON
         }
     }
-}
-
-/** Découvrir's lists; [GENRES] lists one genre, by popularity. */
-enum class Feed(val label: String, val sort: Sort) {
-    POPULAR("Populaires", Sort.POPULAR), LATEST("Nouveaux chapitres", Sort.LATEST), RECENT("Ajouts récents", Sort.RECENT), GENRES("Genres", Sort.POPULAR)
 }
 
 /** A series page: the details (from the cache first, then the site), and how its loading went. */
@@ -445,32 +440,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Enabled sources, or the one picked. */
     private fun sourcesFor(source: String?) = source?.let { listOf(it) } ?: app.sources.enabled().map { it.config.id }
 
-    var feed by mutableStateOf(Feed.POPULAR)
-        private set
-    /** The genre of [Feed.GENRES]. */
-    var discoverGenre by mutableStateOf<String?>(null)
-        private set
-    /** Null: every enabled source. */
-    var discoverSource by mutableStateOf<String?>(null)
-        private set
-    val discover = Lister(viewModelScope, app.sources::get, ::describe) { src, page ->
-        val genre = discoverGenre
-        if (feed == Feed.GENRES && genre == null) SeriesPage(emptyList(), false)
-        else src.browse(Browse(types = category.types, sort = feed.sort, genres = setOfNotNull(genre.takeIf { feed == Feed.GENRES })), page)
-    }
-
-    fun discover(feed: Feed = this.feed, source: String? = discoverSource, genre: String? = discoverGenre) {
-        this.feed = feed
-        discoverSource = source
-        discoverGenre = genre ?: genres.firstOrNull()
-        discover.reset(sourcesFor(source))
-    }
-
     fun pickCategory(c: Category) {
         if (c == category) return
         category = c
-        if (c != Category.BOOK && discover.sources.isNotEmpty()) discover()
-        else discover.clear()
+        // The origin filter (manhwa / manhua) belongs to the webtoons.
+        filters = filters.copy(types = emptySet())
+        if (c == Category.BOOK) search.clear() else if (search.sources.isNotEmpty() || app.online.value) search()
     }
 
     /** Genres the enabled sources can filter on, loaded once. */
@@ -482,8 +457,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (genres.isNotEmpty() || genresJob?.isActive == true || !app.online.value) return
         genresJob = viewModelScope.launch {
             genres = app.sources.enabled().flatMap { runCatching { it.genres() }.getOrDefault(emptyList()) }.distinct()
-            if (discoverGenre == null) discoverGenre = genres.firstOrNull()
-            if (feed == Feed.GENRES && discover.listing.items.isEmpty()) discover()
         }
     }
 
@@ -491,17 +464,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var searchSource by mutableStateOf<String?>(null)
         private set
-    /** Recherche's filters; the query goes with them. */
+    /**
+     * Explorer's filters (order, genres, chapters; [Browse.types] = the webtoons' origin); the
+     * shelf picks the type and the query goes with them.
+     */
     var filters by mutableStateOf(Browse())
         private set
-    val search = Lister(viewModelScope, app.sources::get, ::describe) { src, page -> src.browse(filters.copy(query = query), page) }
+    val search = Lister(viewModelScope, app.sources::get, ::describe) { src, page ->
+        val types = when (category) {
+            Category.MANGA -> setOf(SeriesType.MANGA)
+            Category.WEBTOON -> filters.types.ifEmpty { Category.WEBTOON.types }
+            Category.BOOK -> return@Lister SeriesPage(emptyList(), false)
+        }
+        src.browse(filters.copy(types = types, query = query), page)
+    }
 
-    /** Without a query, the filters list the whole catalogue (by popularity at first). */
+    /** Without a query, the filters list the whole shelf (by popularity at first). */
     fun search(query: String = this.query, source: String? = searchSource, filters: Browse = this.filters) {
         this.query = query.trim()
         searchSource = source
         this.filters = filters
-        search.reset(sourcesFor(source))
+        if (category == Category.BOOK) search.clear() else search.reset(sourcesFor(source))
     }
 
     // ---- sources ----
@@ -517,8 +500,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveSource(config: SourceConfig) {
         store.update(op = Ops.saveSource(config))
         // A new address or option: lists made with the old one are reloaded.
-        discover.clear()
-        if (query.isNotBlank()) search()
+        search.clear()
     }
 
     fun removeSource(id: String) {

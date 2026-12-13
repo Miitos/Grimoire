@@ -85,7 +85,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import app.grimoire.Feed
 import app.grimoire.Lister
 import app.grimoire.MainViewModel
 import app.grimoire.Screen
@@ -106,8 +105,7 @@ fun HomeScreen(vm: MainViewModel) {
             BottomBar(
                 listOf(
                     NavItem("Bibliothèque", Icons.AutoMirrored.Filled.MenuBook, vm.tab == HomeTab.LIBRARY) { vm.tab = HomeTab.LIBRARY },
-                    NavItem("Découvrir", Icons.Default.Explore, vm.tab == HomeTab.DISCOVER) { vm.tab = HomeTab.DISCOVER },
-                    NavItem("Recherche", Icons.Default.Search, vm.tab == HomeTab.SEARCH) { vm.tab = HomeTab.SEARCH },
+                    NavItem("Explorer", Icons.Default.Explore, vm.tab == HomeTab.EXPLORE) { vm.tab = HomeTab.EXPLORE },
                     NavItem("Paramètres", Icons.Default.Settings, false) { vm.open(Screen.Settings) },
                 ),
             )
@@ -116,8 +114,7 @@ fun HomeScreen(vm: MainViewModel) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             when (vm.tab) {
                 HomeTab.LIBRARY -> LibraryTab(vm, online) { Banners(vm, online, storeError) }
-                HomeTab.DISCOVER -> DiscoverTab(vm, online) { Banners(vm, online, storeError) }
-                HomeTab.SEARCH -> SearchTab(vm, online) { Banners(vm, online, storeError) }
+                HomeTab.EXPLORE -> ExploreTab(vm, online) { Banners(vm, online, storeError) }
             }
         }
     }
@@ -213,9 +210,9 @@ private fun LibraryTab(vm: MainViewModel, online: Boolean, banners: @Composable 
     if (items.isEmpty()) {
         Empty(
             when {
-                data.library.isEmpty() -> "Ta bibliothèque est vide.\nTrouve une série dans Découvrir ou Recherche : touche + pour la garder ici.\nPour un livre, ouvre un fichier EPUB avec Grimoire ou touche + en haut."
+                data.library.isEmpty() -> "Ta bibliothèque est vide.\nTrouve une série dans Explorer : touche + sur sa couverture pour la garder ici.\nPour un livre, ouvre un fichier EPUB avec Grimoire ou touche + en haut."
                 counts[category] == null && isBooks -> "Aucun livre.\nOuvre un fichier EPUB avec Grimoire ou touche + en haut."
-                counts[category] == null -> "Aucun ${category.label.lowercase().dropLast(1)} dans ta bibliothèque.\nTrouves-en dans Découvrir."
+                counts[category] == null -> "Aucun ${category.label.lowercase().dropLast(1)} dans ta bibliothèque.\nTrouves-en dans Explorer."
                 else -> "Rien dans « ${if (isBooks) filter.bookLabel else filter.label} »."
             },
         )
@@ -265,83 +262,27 @@ private fun LibraryTab(vm: MainViewModel, online: Boolean, banners: @Composable 
     }
 }
 
+/**
+ * Explorer: search and browse in one screen. The shelf picks the type, the order pills replace
+ * the old Découvrir tabs, and the panel holds genres, chapter count and the webtoons' origin.
+ */
 @Composable
-private fun DiscoverTab(vm: MainViewModel, online: Boolean, banners: @Composable () -> Unit) {
-    val data by vm.data.collectAsState()
-    val enabled = data.sources.filter { it.enabled }
-    val isBooks = vm.category == Category.BOOK
-    LaunchedEffect(online, enabled.map { it.id }, vm.category) {
-        vm.loadGenres()
-        val l = vm.discover.listing
-        if (!isBooks && online && enabled.isNotEmpty() && (l.items.isEmpty() || vm.discover.sources.isEmpty()) && !l.loading) vm.discover()
-    }
-    Header("Découvrir", aside = enabled.singleOrNull()?.name)
-    banners()
-    Segmented(Category.entries.map { Segment(it, it.label) }, vm.category, { vm.pickCategory(it) }, Modifier.padding(horizontal = 16.dp))
-    if (isBooks) {
-        BooksDiscover(vm, online)
-        return
-    }
-    UnderlineTabs(Feed.entries.map { it to it.label }, vm.feed, { vm.discover(feed = it) }, Modifier.padding(top = 6.dp))
-    SourceChips(vm, vm.discoverSource, online) { vm.discover(source = it) }
-    if (vm.feed == Feed.GENRES && vm.genres.isNotEmpty()) {
-        PillRow(
-            vm.genres.map { it to it }, { it == vm.discoverGenre }, { vm.discover(genre = it) },
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-        )
-    }
-    when {
-        enabled.isEmpty() -> NoSource(vm)
-        !online -> Empty("Hors ligne : Découvrir a besoin d'internet.\nTa bibliothèque montre ce qui est téléchargé.")
-        else -> ListingList(
-            vm, vm.discover, ranked = vm.feed == Feed.POPULAR || vm.feed == Feed.GENRES,
-            showSource = vm.discoverSource == null && enabled.size > 1,
-            emptyText = if (vm.feed == Feed.GENRES && vm.genres.isEmpty()) "Cette source ne classe pas par genre." else "Rien pour l'instant.",
-        )
-    }
-}
-
-/** Découvrir › Livres: books come from files, and from the websites set up in Recherche. */
-@Composable
-private fun BooksDiscover(vm: MainViewModel, online: Boolean) {
-    val data by vm.data.collectAsState()
-    val pickBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::openBookFile) }
-    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Les livres viennent de fichiers EPUB : ouvre-en un, ou cherche-le sur un site ; il arrive dans Bibliothèque › Livres.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { pickBook.launch(arrayOf("application/epub+zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Default.Folder, null)
-            Spacer(Modifier.size(8.dp))
-            Text("Ouvrir un fichier EPUB")
-        }
-        if (data.webSearches.isNotEmpty()) {
-            Caption("Sites de livres", Modifier.padding(top = 8.dp))
-            data.webSearches.forEach { w ->
-                OutlinedButton(onClick = { vm.openWeb(w, "") }, enabled = online, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                    Icon(Icons.Default.Public, null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(w.name, maxLines = 1)
-                }
-            }
-        } else {
-            Text("Ajoute un site de livres dans Paramètres › Sources pour y chercher depuis Recherche.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun SearchTab(vm: MainViewModel, online: Boolean, banners: @Composable () -> Unit) {
+private fun ExploreTab(vm: MainViewModel, online: Boolean, banners: @Composable () -> Unit) {
     val data by vm.data.collectAsState()
     val enabled = data.sources.filter { it.enabled }
     var text by rememberSaveable { mutableStateOf(vm.query) }
     var open by rememberSaveable { mutableStateOf(false) }
     val f = vm.filters
-    val active = (if (f.types.isNotEmpty()) 1 else 0) + f.genres.size + (if (f.length != Length.ALL) 1 else 0)
+    val isBooks = vm.category == Category.BOOK
+    val chips = activeChips(vm, f, text)
     val scopeName = vm.searchSource?.let { id -> enabled.firstOrNull { it.id == id }?.name }
-    LaunchedEffect(online, enabled.map { it.id }) {
+    LaunchedEffect(online, enabled.map { it.id }, vm.category) {
         vm.loadGenres()
-        if (online && enabled.isNotEmpty() && vm.search.sources.isEmpty()) vm.search()
+        val l = vm.search.listing
+        if (!isBooks && online && enabled.isNotEmpty() && (vm.search.sources.isEmpty() || (l.items.isEmpty() && l.errors.isNotEmpty())) && !l.loading) vm.search(text)
     }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Header("Explorer", aside = enabled.singleOrNull()?.name)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             text, { text = it },
             placeholder = { Text(if (scopeName != null) "Rechercher dans $scopeName" else "Titre…", maxLines = 1) },
@@ -349,46 +290,86 @@ private fun SearchTab(vm: MainViewModel, online: Boolean, banners: @Composable (
             trailingIcon = {
                 if (text.isNotEmpty()) IconButton(onClick = { text = ""; vm.search("") }) { Icon(Icons.Default.Close, "Effacer") }
             },
-            singleLine = true, enabled = online,
+            singleLine = true, enabled = online || isBooks,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { vm.search(text) }),
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.size(8.dp))
-        Pill(if (active > 0) "Filtres · $active" else "Filtres", open, { open = !open })
-    }
-    banners()
-    SourceChips(vm, vm.searchSource, online) { vm.search(text, it) }
-    // Configured websites: the same search, opened inside Grimoire (books found there land in the library).
-    if (data.webSearches.isNotEmpty() && text.isNotBlank()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(data.webSearches.size) { i ->
-                val w = data.webSearches[i]
-                AssistChip(
-                    onClick = { vm.openWeb(w, text) }, enabled = online,
-                    label = { Text(w.name, maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Default.Public, null, Modifier.size(18.dp)) },
-                )
-            }
+        if (!isBooks) {
+            Spacer(Modifier.size(8.dp))
+            Pill(if (chips.isNotEmpty()) "Filtres · ${chips.size}" else "Filtres", open, { open = !open })
         }
     }
+    banners()
+    Segmented(Category.entries.map { Segment(it, it.label) }, vm.category, { vm.pickCategory(it) }, Modifier.padding(horizontal = 16.dp))
+    if (isBooks) {
+        BooksExplore(vm, online, text)
+        return
+    }
+    PillRow(
+        Sort.entries.map { it to it.label }, { it == f.sort }, { vm.search(text, filters = f.copy(sort = it)) },
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+    )
+    SourceChips(vm, vm.searchSource, online) { vm.search(text, it) }
     when {
         enabled.isEmpty() -> NoSource(vm)
-        !online -> Empty("Hors ligne : la recherche a besoin d'internet.")
+        !online -> Empty("Hors ligne : Explorer a besoin d'internet.\nTa bibliothèque montre ce qui est téléchargé.")
         else -> ListingGrid(
-            vm, vm.search, showSource = vm.searchSource == null && enabled.size > 1,
+            vm, vm.search, ranked = f.sort == Sort.POPULAR && vm.query.isBlank(),
+            showSource = vm.searchSource == null && enabled.size > 1,
             emptyText = if (vm.query.isNotBlank()) "Aucun résultat pour « ${vm.query} »." else "Aucune série avec ces filtres.",
         ) {
             if (open) FiltersPanel(vm, f) { vm.search(text, filters = it) }
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (vm.query.isNotBlank()) "« ${vm.query} » · " else "") + "Trié par ${f.sort.label.lowercase()}",
-                    fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f),
-                )
-                if (active > 0 || f.sort != Sort.POPULAR || vm.query.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (vm.query.isNotBlank()) Text("« ${vm.query} »", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    chips.forEach { (label, remove) -> Pill("$label  ✕", true, remove) }
+                }
+                if (chips.isNotEmpty() || f.sort != Sort.POPULAR || vm.query.isNotBlank()) {
                     TextButton(onClick = { text = ""; vm.search("", filters = Browse()) }) { Text("Réinitialiser") }
                 }
             }
+        }
+    }
+}
+
+/** The filters in force, each with how to remove it (shown even with the panel closed). */
+@Composable
+private fun activeChips(vm: MainViewModel, f: Browse, text: String): List<Pair<String, () -> Unit>> = buildList {
+    f.genres.forEach { g -> add(g to { vm.search(text, filters = f.copy(genres = f.genres - g)) }) }
+    if (f.length != Length.ALL) add("${f.length.label} ch." to { vm.search(text, filters = f.copy(length = Length.ALL)) })
+    if (vm.category == Category.WEBTOON) f.types.forEach { t -> add(origin(t) to { vm.search(text, filters = f.copy(types = f.types - t)) }) }
+}
+
+private fun origin(t: SeriesType) = when (t) {
+    SeriesType.MANHWA -> "Corée (manhwa)"
+    SeriesType.MANHUA -> "Chine (manhua)"
+    SeriesType.MANGA -> "Japon (manga)"
+}
+
+/** Explorer › Livres: books come from files, and from the websites set up in Paramètres › Sources. */
+@Composable
+private fun BooksExplore(vm: MainViewModel, online: Boolean, text: String) {
+    val data by vm.data.collectAsState()
+    val pickBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::openBookFile) }
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Les livres viennent de fichiers EPUB : ouvre-en un, ou cherche le titre tapé ci-dessus sur un de tes sites ; il arrive dans Bibliothèque › Livres.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { pickBook.launch(arrayOf("application/epub+zip", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Default.Folder, null)
+            Spacer(Modifier.size(8.dp))
+            Text("Ouvrir un fichier EPUB")
+        }
+        if (data.webSearches.isNotEmpty()) {
+            Caption(if (text.isBlank()) "Sites de livres" else "Chercher « ${text.trim()} » sur", Modifier.padding(top = 8.dp))
+            data.webSearches.forEach { w ->
+                OutlinedButton(onClick = { vm.openWeb(w, text) }, enabled = online, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon(Icons.Default.Public, null)
+                    Spacer(Modifier.size(8.dp))
+                    Text(w.name, maxLines = 1)
+                }
+            }
+        } else {
+            Text("Ajoute un site de livres dans Paramètres › Sources pour y chercher un titre d'ici.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -400,14 +381,12 @@ private fun FiltersPanel(vm: MainViewModel, f: Browse, onChange: (Browse) -> Uni
         Modifier.fillMaxWidth().border(1.5.dp, ink, RoundedCornerShape(10.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Caption("Type")
-            val types: List<Pair<SeriesType?, String>> = listOf(null to "Tout") + SeriesType.entries.map { it to if (it == SeriesType.MANHWA) "Webtoon (manhwa)" else it.label }
-            PillFlow(types, { t -> if (t == null) f.types.isEmpty() else f.types == setOf(t) }, { t -> onChange(f.copy(types = setOfNotNull(t))) })
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Caption("Trier par")
-            PillFlow(Sort.entries.map { it to it.label }, { it == f.sort }, { onChange(f.copy(sort = it)) })
+        if (vm.category == Category.WEBTOON) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Caption("Origine")
+                val opts: List<Pair<SeriesType?, String>> = listOf(null to "Toutes", SeriesType.MANHWA to origin(SeriesType.MANHWA), SeriesType.MANHUA to origin(SeriesType.MANHUA))
+                PillFlow(opts, { t -> if (t == null) f.types.isEmpty() else f.types == setOf(t) }, { t -> onChange(f.copy(types = setOfNotNull(t))) })
+            }
         }
         if (vm.genres.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -445,43 +424,16 @@ private fun NoSource(vm: MainViewModel) {
     }
 }
 
-/** What a list says under a title: type (when mixed), chapters, views. */
-private fun meta(s: app.grimoire.source.SeriesSummary, withType: Boolean, source: String?): String? = listOfNotNull(
-    s.type?.label?.takeIf { withType },
-    s.chapters?.let { if (it > 1) "$it chapitres" else "$it chapitre" },
-    s.views?.takeIf { it > 0 }?.let { "${shortCount(it)} vues" },
+/** What a card says under its title, by order: chapters and views. */
+private fun meta(s: app.grimoire.source.SeriesSummary, sort: Sort, source: String?): String? = listOfNotNull(
+    s.chapters?.let { "$it ch." },
+    s.views?.takeIf { it > 0 && (sort == Sort.POPULAR || sort == Sort.ALPHA) }?.let { "${shortCount(it)} vues" },
     source,
 ).joinToString(" · ").ifBlank { null }
 
-/** Infinite list of a [Lister] (Découvrir): rows with rank and an add button. */
+/** Infinite grid of a [Lister] (Explorer), under a [header] that scrolls with it. */
 @Composable
-private fun ListingList(vm: MainViewModel, lister: Lister, ranked: Boolean, showSource: Boolean, emptyText: String) {
-    val data by vm.data.collectAsState()
-    val listing = lister.listing
-    val list = rememberLazyListState()
-    val nearEnd by remember {
-        derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 6 } ?: false }
-    }
-    LaunchedEffect(nearEnd, listing.items.size) { if (nearEnd) lister.more() }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp)) {
-        items(listing.items.size, key = { listing.items[it].key }) { i ->
-            val f = listing.items[i]
-            SeriesRow(
-                f.series.title, f.series.cover, f.source,
-                meta = meta(f.series, withType = vm.category == Category.WEBTOON, source = if (showSource) data.sources.firstOrNull { it.id == f.source }?.name else null),
-                rank = if (ranked) i + 1 else null,
-                inLibrary = data.library.any { it.key == f.key },
-                onToggle = { vm.toggleLibrary(f.source, f.series) },
-                onClick = { vm.open(Screen.Series(f.source, f.series.slug, f.series.title, f.series.cover)) },
-            )
-        }
-        item { ListingFooter(vm, lister, emptyText) }
-    }
-}
-
-/** Infinite grid of a [Lister] (Recherche), under a [header] that scrolls with it. */
-@Composable
-private fun ListingGrid(vm: MainViewModel, lister: Lister, showSource: Boolean, emptyText: String, header: @Composable () -> Unit = {}) {
+private fun ListingGrid(vm: MainViewModel, lister: Lister, ranked: Boolean, showSource: Boolean, emptyText: String, header: @Composable () -> Unit = {}) {
     val data by vm.data.collectAsState()
     val listing = lister.listing
     val grid = rememberLazyGridState()
@@ -492,17 +444,21 @@ private fun ListingGrid(vm: MainViewModel, lister: Lister, showSource: Boolean, 
     LazyVerticalGrid(
         state = grid,
         columns = GridCells.Adaptive(120.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { header() } }
-        items(listing.items, key = { it.key }) { f ->
+        items(listing.items.size, key = { listing.items[it].key }) { i ->
+            val f = listing.items[i]
             SeriesCell(
                 f.series.title, f.series.cover, f.source,
-                tag = f.series.type?.label,
-                subtitle = meta(f.series.copy(views = null, type = null), withType = false, source = if (showSource) data.sources.firstOrNull { it.id == f.source }?.name else null),
+                tag = f.series.type?.label?.takeIf { vm.category == Category.WEBTOON },
+                subtitle = meta(f.series, vm.filters.sort, if (showSource) data.sources.firstOrNull { it.id == f.source }?.name else null),
+                rank = if (ranked) i + 1 else null,
+                inLibrary = data.library.any { it.key == f.key },
+                onToggle = { vm.toggleLibrary(f.source, f.series) },
                 onClick = { vm.open(Screen.Series(f.source, f.series.slug, f.series.title, f.series.cover)) },
             )
         }

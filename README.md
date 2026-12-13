@@ -10,16 +10,15 @@ same self-update, same Proton Drive sync through Synchrotron.
 ## Features
 
 - **Three shelves kept apart**: Mangas, Webtoons (manhwas and manhuas) and Livres (EPUB), picked
-  at the top of Bibliothèque and Découvrir. A bottom bar goes to Bibliothèque, Découvrir,
-  Recherche and Paramètres.
+  at the top of Bibliothèque and Explorer. A bottom bar goes to Bibliothèque, Explorer and Paramètres.
 - **Bibliothèque**: the series of the shelf, filtered En cours / Non lus / Toutes / Terminées, with
   unread counts and a reading bar. Offline, only what is downloaded can be opened; the rest is greyed out.
-- **Découvrir**: Populaires (ranked), Nouveaux chapitres, Ajouts récents and Genres, for the chosen
-  shelf; + adds a series to the library from the list.
-- **Recherche**: a title, and filters: type (manga, webtoon, manhua), order (popularity, latest
-  chapters, recently added, A → Z, most chapters), several genres, number of chapters. Poseidon's
-  whole catalogue (about 800 series) is loaded once and kept on the phone for 12 hours, so filters
-  apply at once.
+- **Explorer** (search and discovery in one screen): a title field, order pills (Populaires,
+  ranked; Nouveaux chapitres; Ajouts récents; A → Z; Plus longs) and a Filtres panel: several
+  genres, number of chapters and, for webtoons, the origin (manhwa, manhua). Filters in force stay
+  shown, each with ✕. Cards carry a + to add the series to the library. Poseidon's whole catalogue
+  (about 800 series) is loaded once and kept on the phone for 12 hours, so filters apply at once.
+  Under Livres: open an EPUB, or look the typed title up on the book websites set up in Sources.
 - **Historique** (in Paramètres): last chapters read, by day.
 - **Lecteur**: vertical scroll (webtoons) or pages (manga, optional right-to-left), zoom, keeps the
   page, marks a chapter read when its last page is reached. In Défilement, **Paramètres › Taille des pages**:
