@@ -63,10 +63,19 @@ class Settings(context: Context) {
 
     private val fit = mutableStateOf(PageFit.of(prefs.getString("page_fit", null)))
 
-    /** Size of the pages in Défilement; Compose state, so an open reader follows a change. */
+    /** Size of manga pages in Défilement; Compose state, so an open reader follows a change. */
     var pageFit: PageFit
         get() = fit.value
         set(v) { fit.value = v; prefs.edit().putString("page_fit", v.raw).apply() }
+
+    /**
+     * The size chosen in the reader for one series, else the default: Auto for webtoons (long
+     * strips take the width whatever the setting), the setting for mangas.
+     */
+    fun pageFitFor(series: String, kind: app.grimoire.source.Kind): PageFit =
+        prefs.getString("page_fit:$series", null)?.let(PageFit::of) ?: if (kind == app.grimoire.source.Kind.MANGA) pageFit else PageFit.AUTO
+
+    fun setPageFitFor(series: String, fit: PageFit) = prefs.edit().putString("page_fit:$series", fit.raw).apply()
 
     // Liseuse (e-ink) mode. Kept as Compose state too, so screens follow a change at once.
     private val eink = mutableStateOf(prefs.getBoolean("eink", EInk.isBoox))

@@ -87,7 +87,7 @@ fun SettingsScreen(vm: MainViewModel) {
             SettingsCard {
                 Toggle("Mode Pages de droite à gauche", "Pour les mangas japonais", rtl) { rtl = it; settings.rightToLeft = it }
                 Toggle("Garder l'écran allumé", "Pendant la lecture", keepOn) { keepOn = it; settings.keepScreenOn = it }
-                Text("Taille des pages (Défilement)", fontWeight = FontWeight.SemiBold)
+                Text("Taille des pages des mangas (Défilement)", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PageFit.entries.forEach { f ->
                         FilterChip(settings.pageFit == f, { settings.pageFit = f }, { Text(f.label) })
@@ -98,7 +98,7 @@ fun SettingsScreen(vm: MainViewModel) {
                         PageFit.AUTO -> "Les pages de manga tiennent dans l'écran, les longues bandes de webtoon prennent toute la largeur."
                         PageFit.WIDTH -> "Chaque image prend toute la largeur : une page de manga dépasse alors de l'écran."
                         PageFit.SCREEN -> "Chaque image tient dans l'écran : les longues bandes de webtoon deviennent minuscules."
-                    } + " En mode Pages, une page entière s'affiche toujours.",
+                    } + " Les webtoons restent en Auto. Touche la page pendant la lecture pour changer la taille d'une série. En mode Pages, une page entière s'affiche toujours.",
                 )
                 Text("Taille du texte (livres) : ${textSize.toInt()}", fontWeight = FontWeight.SemiBold)
                 Slider(textSize, { textSize = it }, valueRange = 14f..28f, steps = 13, onValueChangeFinished = { settings.textSize = textSize.toInt() })

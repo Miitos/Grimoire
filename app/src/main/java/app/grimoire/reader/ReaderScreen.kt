@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -144,6 +146,18 @@ fun ReaderScreen(model: ReaderModel, onBack: () -> Unit) {
                     if (pages > 1 && model.loaded is Loaded.Images) {
                         Text("Page ${page + 1} / $pages", color = ink, style = MaterialTheme.typography.labelMedium)
                     }
+                    // In Pages mode a whole page always shows: the size only matters in Défilement.
+                    if (model.mode == Mode.SCROLL && model.loaded is Loaded.Images) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Taille", color = ink, style = MaterialTheme.typography.labelLarge)
+                            PageFit.entries.forEach { f ->
+                                FilterChip(model.pageFit == f, { model.switchPageFit(f) }, { Text(f.label) })
+                            }
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconButton(onClick = { model.previous?.let { model.load(it) } }, enabled = model.previous != null) {
                             Icon(Icons.Default.SkipPrevious, "Chapitre précédent", tint = ink)
@@ -189,7 +203,7 @@ internal fun Immersive(hidden: Boolean, keepOn: Boolean) {
 }
 
 @Composable
-private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, scale: ContentScale, screenHeight: androidx.compose.ui.unit.Dp? = null) {
+private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, scale: ContentScale, screenHeight: androidx.compose.ui.unit.Dp? = null, fit: PageFit = PageFit.AUTO) {
     val context = LocalContext.current
     val app = context.applicationContext as GrimoireApp
     val eink = LocalEInk.current
@@ -197,7 +211,7 @@ private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, s
     var attempt by remember { mutableIntStateOf(0) }
     // Height / width of the loaded image: a page (manga, up to 2.5) or a long strip (webtoon, 8 and more).
     var ratio by remember(model) { mutableFloatStateOf(0f) }
-    val fitScreen = screenHeight != null && when (app.settings.pageFit) {
+    val fitScreen = screenHeight != null && when (fit) {
         PageFit.SCREEN -> true
         PageFit.WIDTH -> false
         PageFit.AUTO -> ratio > 0f && ratio <= 2.5f
@@ -330,7 +344,7 @@ private fun ScrollReader(model: ReaderModel, content: Loaded.Images, flash: Refr
             },
         ) {
             itemsIndexed(content.pages, key = { i, _ -> "${model.chapter.id}-$i" }) { _, p ->
-                Page(p, content.headers, Modifier.fillMaxWidth(), ContentScale.FillWidth, screenHeight)
+                Page(p, content.headers, Modifier.fillMaxWidth(), ContentScale.FillWidth, screenHeight, model.pageFit)
             }
             item(key = "end-${model.chapter.id}") { ChapterEnd(model) }
         }

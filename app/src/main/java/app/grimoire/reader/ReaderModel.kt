@@ -1,5 +1,7 @@
 package app.grimoire.reader
 
+import app.grimoire.PageFit
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -51,6 +53,15 @@ class ReaderModel(
         private set
     var mode by mutableStateOf(Mode.of(app.store.data.value.progress[key]?.mode, details.kind))
         private set
+
+    /** Size of the pages in Défilement, for this series (changed from the reader's menu). */
+    var pageFit by mutableStateOf(app.settings.pageFitFor(key, details.kind))
+        private set
+
+    fun switchPageFit(to: PageFit) {
+        pageFit = to
+        app.settings.setPageFitFor(key, to)
+    }
 
     /** Page to open the chapter at (where it was left, else the start). */
     var startPage by mutableStateOf(0)

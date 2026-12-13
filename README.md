@@ -23,7 +23,9 @@ same self-update, same Proton Drive sync through Synchrotron.
 - **Lecteur**: vertical scroll (webtoons) or pages (manga, optional right-to-left), zoom, keeps the
   page, marks a chapter read when its last page is reached. In Défilement, **Paramètres › Taille des pages**:
   Auto (manga pages, up to 2.5 times as tall as wide, fit the screen; long webtoon strips take the
-  width), Largeur de l'écran, or Écran entier. Text sources get a text reader.
+  width), Largeur de l'écran, or Écran entier. The setting is for mangas; webtoons start in Auto.
+  Tapping the page shows the menu, where the size can be changed for the series being read
+  (remembered on the device). Text sources get a text reader.
 - Manual marking: one chapter, a selection, everything up to a chapter, or the whole series.
 - Offline downloads (Wi-Fi only by default), stored in the app's private storage: never synced.
 - **Books (EPUB)**: open an EPUB from a file manager, a browser download or a shared link, or
