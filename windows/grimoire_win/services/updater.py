@@ -14,9 +14,9 @@ import requests
 
 from .. import _version
 
-REPO_URL = "https://github.com/KrustyLeBot/Grimoire/releases/tag/latest"
-API = "https://api.github.com/repos/KrustyLeBot/Grimoire/releases/tags/latest"
-_UA = f"Grimoire-Windows/{_version.BUILD} (https://github.com/KrustyLeBot/Grimoire)"
+REPO_URL = "https://github.com/Miitos/Grimoire-liseuse/releases/tag/latest"
+API = "https://api.github.com/repos/Miitos/Grimoire-liseuse/releases/tags/latest"
+_UA = f"Grimoire-Windows/{_version.BUILD} (https://github.com/Miitos/Grimoire-liseuse)"
 
 
 @dataclass

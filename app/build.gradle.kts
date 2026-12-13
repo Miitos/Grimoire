@@ -12,7 +12,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.grimoire"
+        // Its own identifier: installs next to the original Grimoire instead of clashing with it.
+        applicationId = "app.grimoire.liseuse"
         minSdk = 26
         targetSdk = 35
         versionCode = buildNumber
