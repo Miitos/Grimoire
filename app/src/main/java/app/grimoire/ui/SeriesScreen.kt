@@ -37,12 +37,13 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.RemoveDone
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import app.grimoire.eink.LoadingBar
+import app.grimoire.eink.LocalEInk
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -152,7 +153,7 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
                 Header(vm, s, details)
             }
             view?.error?.let { e -> item { SuiteBanner(e, tone = Tone.Error, title = "Mise à jour impossible") } }
-            if (view?.loading == true) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
+            if (view?.loading == true) item { LoadingBar(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) }
             if (details != null) {
                 val next = vm.nextToRead(s.source, details)
                 item {
@@ -205,6 +206,7 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
                             )
                         }
                         when {
+                            pct != null && pct <= 0f && LocalEInk.current -> Text("En attente", style = MaterialTheme.typography.labelSmall)
                             pct != null && pct <= 0f -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                             pct != null -> CircularProgressIndicator(progress = { pct }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                             isDone -> Icon(Icons.Default.DownloadDone, "Téléchargé", tint = MaterialTheme.colorScheme.primary)

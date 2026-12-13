@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
+import app.grimoire.eink.Loading
+import app.grimoire.eink.LocalEInk
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -170,7 +172,8 @@ private fun LibraryTab(vm: MainViewModel, online: Boolean) {
                     FilterChip(filter == f, { filter = f }, { Text(f.label, maxLines = 1, softWrap = false) })
                 }
             }
-            if (vm.refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            if (vm.refreshing && LocalEInk.current) Text("Recherche…", style = MaterialTheme.typography.labelMedium)
+            else if (vm.refreshing) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             else IconButton(onClick = { vm.refreshLibrary() }, enabled = online) { Icon(Icons.Default.Refresh, "Chercher les nouveaux chapitres") }
         }
         if (items.isEmpty()) {
@@ -331,7 +334,7 @@ private fun ListingGrid(vm: MainViewModel, lister: Lister, showSource: Boolean, 
                     Text("$name : $e", color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
                 when {
-                    listing.loading -> CircularProgressIndicator()
+                    listing.loading -> Loading()
                     listing.errors.isNotEmpty() -> TextButton(onClick = { lister.retry() }) { Text("Réessayer") }
                     listing.items.isEmpty() && !lister.hasNext -> Text(emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

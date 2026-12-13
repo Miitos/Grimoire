@@ -30,6 +30,25 @@ same self-update, same Proton Drive sync through Synchrotron.
 - **In-app browser** (web searches, download pages, logins): windows a site opens (a login with
   Google, a "connect" popup) open above the page and close when the site is done.
 
+## Liseuse (Boox Color, e-ink)
+
+On an Onyx Boox (detected automatically) or with **Paramètres › Liseuse › Mode liseuse**:
+
+- Contrasted light theme (black ink on white, dark saturated accent, no pale tints), always light;
+  no ripples, fades or crossfades, and no spinning wheels: "Chargement…" instead.
+- Pages turn at once: in Pages mode a swipe or a tap on a side jumps to the page (the pager does not
+  slide); in Défilement (webtoons, text, books) a tap on the top or bottom third moves by a screen.
+  The middle of the screen still opens the menu.
+- Physical buttons: page up / down keys and arrows always turn pages in the readers; the volume
+  keys too, unless turned off in Paramètres. At the end card, "next" opens the next chapter.
+- Full refresh against ghosting: the screen flashes black for an instant every N page turns
+  (6 by default, 0 never).
+- Images more saturated and contrasted for a colour (Kaleido) screen, optional.
+- Book reader: "Auto" colours are pure black on white on e-ink; the menu button is opaque.
+
+Tip: in the Boox's own app optimisation for Grimoire, a "Normal" or "Balanced" refresh mode
+suits reading; "Fast" (A2) is better for scrolling the library.
+
 ## Data
 
 `Documents/Grimoire/` — add this folder in Synchrotron to sync it with Proton Drive:

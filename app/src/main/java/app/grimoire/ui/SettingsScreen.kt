@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.collectAsState
 import app.grimoire.data.WebSearch
 import app.grimoire.book.BookTheme
+import app.grimoire.eink.EInk
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
 import app.grimoire.MainViewModel
@@ -62,6 +63,8 @@ fun SettingsScreen(vm: MainViewModel) {
     val bookBytes = remember { vm.app.books.sizeBytes() }
     var bookTheme by remember { mutableStateOf(BookTheme.of(settings.bookTheme)) }
     var editing by remember { mutableStateOf<Pair<Int?, WebSearch>?>(null) }
+    var volumeKeys by remember { mutableStateOf(settings.volumeKeysTurnPages) }
+    var refreshEvery by remember { mutableFloatStateOf(settings.einkRefreshEvery.toFloat()) }
 
     Scaffold(topBar = { SuiteTopBar("Paramètres", onBack = { vm.back() }) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -86,6 +89,30 @@ fun SettingsScreen(vm: MainViewModel) {
                 Text("Taille du texte (livres) : ${textSize.toInt()}", fontWeight = FontWeight.SemiBold)
                 Slider(textSize, { textSize = it }, valueRange = 14f..28f, steps = 13, onValueChangeFinished = { settings.textSize = textSize.toInt() })
                 SettingsHint("Le mode (Défilement ou Pages) se choisit dans le lecteur et est retenu pour chaque série.")
+            }
+
+            SectionTitle("Liseuse (encre électronique)")
+            SettingsCard {
+                Toggle(
+                    "Mode liseuse",
+                    if (EInk.isBoox) "Activé d'office sur ta Boox : thème contrasté, sans animations, pages tournées d'un coup"
+                    else "Pour une liseuse (Boox…) : thème contrasté, sans animations, pages tournées d'un coup",
+                    settings.einkMode,
+                ) { settings.einkMode = it }
+                Toggle("Tourner les pages avec les boutons de volume", "Les boutons page suivante / précédente et les flèches tournent toujours les pages", volumeKeys) {
+                    volumeKeys = it; settings.volumeKeysTurnPages = it
+                }
+                if (settings.einkMode) {
+                    val n = refreshEvery.toInt()
+                    Text(
+                        if (n == 0) "Rafraîchissement complet : jamais" else "Rafraîchissement complet : toutes les $n pages",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(refreshEvery, { refreshEvery = it }, valueRange = 0f..20f, steps = 19, onValueChangeFinished = { settings.einkRefreshEvery = refreshEvery.toInt() })
+                    SettingsHint("Efface les traces (rémanence) des pages précédentes : l'écran clignote en noir un instant.")
+                    Toggle("Images plus contrastées", "Couleurs plus vives sur un écran couleur (Kaleido)", settings.einkContrast) { settings.einkContrast = it }
+                    SettingsHint("Lecteur : touche le haut ou le bas de l'écran pour avancer d'un écran en Défilement, les côtés pour tourner les pages en mode Pages, le milieu pour le menu. Les images apparaissent sans fondu après le redémarrage de l'app.")
+                }
             }
 
             SectionTitle("Téléchargements")

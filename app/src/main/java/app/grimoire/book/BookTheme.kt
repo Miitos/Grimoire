@@ -19,5 +19,7 @@ data class PageColors(val background: String, val text: String, val link: String
         val DARK = PageColors("#121212", "#DEDAE0", "#E1A6EE")
         /** Warm paper, brown ink: easier on the eyes for long reading. */
         val PAPER = PageColors("#F4ECD8", "#4B3A2A", "#8A4B2A")
+        /** E-ink (liseuse mode): pure black on white, links in a dark blue the colour layer still shows. */
+        val EINK = PageColors("#FFFFFF", "#000000", "#00308F")
     }
 }

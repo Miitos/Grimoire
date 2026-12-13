@@ -1,6 +1,9 @@
 package app.grimoire
 
 import android.content.Context
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import app.grimoire.eink.EInk
 
 /** Device-only preferences (not synced): they depend on the phone, not on the reader. */
 class Settings(context: Context) {
@@ -45,4 +48,29 @@ class Settings(context: Context) {
     var bookTheme: String
         get() = prefs.getString("book_theme", "auto") ?: "auto"
         set(v) = prefs.edit().putString("book_theme", v).apply()
+
+    // Liseuse (e-ink) mode. Kept as Compose state too, so screens follow a change at once.
+    private val eink = mutableStateOf(prefs.getBoolean("eink", EInk.isBoox))
+    private val refreshEvery = mutableIntStateOf(prefs.getInt("eink_refresh_every", 6))
+    private val contrast = mutableStateOf(prefs.getBoolean("eink_contrast", true))
+
+    /** Liseuse mode: contrasted light theme, no animations; on by default on a Boox. */
+    var einkMode: Boolean
+        get() = eink.value
+        set(v) { eink.value = v; prefs.edit().putBoolean("eink", v).apply() }
+
+    /** The volume keys turn pages in the readers (page keys and arrows always do). */
+    var volumeKeysTurnPages: Boolean
+        get() = prefs.getBoolean("volume_keys", EInk.isBoox)
+        set(v) = prefs.edit().putBoolean("volume_keys", v).apply()
+
+    /** Liseuse mode: a full refresh (clears ghosting) every this many page turns; 0 never. */
+    var einkRefreshEvery: Int
+        get() = refreshEvery.intValue
+        set(v) { refreshEvery.intValue = v; prefs.edit().putInt("eink_refresh_every", v).apply() }
+
+    /** Liseuse mode: images more saturated and contrasted, for a colour e-ink screen. */
+    var einkContrast: Boolean
+        get() = contrast.value
+        set(v) { contrast.value = v; prefs.edit().putBoolean("eink_contrast", v).apply() }
 }

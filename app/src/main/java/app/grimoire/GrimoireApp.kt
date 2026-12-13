@@ -62,6 +62,7 @@ class GrimoireApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { http.images })) }
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(512L * 1024 * 1024).build() }
-        .crossfade(true)
+        // Images appear at once on e-ink: a crossfade is a string of slow refreshes there.
+        .crossfade(!settings.einkMode)
         .build()
 }

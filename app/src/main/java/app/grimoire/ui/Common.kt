@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.grimoire.GrimoireApp
+import app.grimoire.eink.EInk
+import app.grimoire.eink.LocalEInk
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -47,7 +49,8 @@ fun Cover(url: String?, source: String, modifier: Modifier = Modifier) {
                     .httpHeaders(NetworkHeaders.Builder().apply { headers.forEach { (k, v) -> set(k, v) } }.build())
                     .build()
             }
-            AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+            val filter = if (LocalEInk.current && app.settings.einkContrast) EInk.imageFilter else null
+            AsyncImage(request, null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.matchParentSize())
         }
     }
 }

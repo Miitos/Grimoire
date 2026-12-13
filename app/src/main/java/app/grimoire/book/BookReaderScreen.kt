@@ -9,9 +9,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -61,7 +58,6 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +82,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.grimoire.GrimoireApp
 import app.grimoire.reader.Immersive
+import app.grimoire.eink.Appear
+import app.grimoire.eink.Loading
+import app.grimoire.eink.LocalEInk
+import app.grimoire.eink.PageKeyHandler
+import app.grimoire.eink.RefreshFlash
+import app.grimoire.eink.RefreshFlashOverlay
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.net.URLDecoder
@@ -110,11 +112,14 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
     }
 
     val colors = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
+    val eink = LocalEInk.current
+    // E-ink is always light; its "Auto" is pure black on white, the most contrasted page.
+    val dark = isSystemInDarkTheme() && !eink
+    val flash = remember { RefreshFlash { if (eink) app.settings.einkRefreshEvery else 0 } }
     val data by app.store.data.collectAsState()
     val read = Books.READ in data.progress[seriesKey(Books.SOURCE, model.id)]?.read.orEmpty()
     val page = when (model.theme) {
-        BookTheme.AUTO -> if (dark) PageColors.DARK else PageColors.LIGHT
+        BookTheme.AUTO -> if (eink) PageColors.EINK else if (dark) PageColors.DARK else PageColors.LIGHT
         BookTheme.LIGHT -> PageColors.LIGHT
         BookTheme.DARK -> PageColors.DARK
         BookTheme.PAPER -> PageColors.PAPER
@@ -126,17 +131,17 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
                 Text(model.error.orEmpty(), textAlign = TextAlign.Center, color = Color(android.graphics.Color.parseColor(page.text)))
                 TextButton(onClick = onBack) { Text("Retour") }
             }
-            epub == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else -> BookView(model, epub, page, onTap = { menu = !menu })
+            epub == null -> Loading(Modifier.align(Alignment.Center))
+            else -> BookView(model, epub, page, eink, flash, onTap = { menu = !menu })
         }
         // On a narrow screen the middle of the page, which shows the menu, is a thin strip.
-        if (epub != null && !menu) MenuButton(app, page) { menu = true }
+        if (epub != null && !menu) MenuButton(app, page, eink) { menu = true }
         if (epub != null && !menu && model.canReturn) {
-            ReturnButton(page, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp)) { model.returnBack() }
+            ReturnButton(page, eink, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp)) { model.returnBack() }
         }
 
         // The menu follows the app's theme; a Surface gives its texts and icons the matching colour.
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        Appear(menu, modifier = Modifier.align(Alignment.TopCenter)) {
             Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") }
@@ -155,7 +160,7 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
                 }
             }
         }
-        AnimatedVisibility(menu, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        Appear(menu, modifier = Modifier.align(Alignment.BottomCenter)) {
             Surface(color = colors.surfaceContainer, contentColor = colors.onSurface) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp)) {
                     // Parts and progress: always on their own row, so they fit any width.
@@ -190,6 +195,7 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
                 }
             }
         }
+        RefreshFlashOverlay(flash)
     }
 
     if (toc && model.epub != null) {
@@ -226,7 +232,7 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
  * Dragged anywhere; its place is kept on this phone.
  */
 @Composable
-private fun MenuButton(app: GrimoireApp, page: PageColors, onClick: () -> Unit) {
+private fun MenuButton(app: GrimoireApp, page: PageColors, eink: Boolean, onClick: () -> Unit) {
     val settings = app.settings
     val text = Color(android.graphics.Color.parseColor(page.text))
     val background = Color(android.graphics.Color.parseColor(page.background))
@@ -242,8 +248,9 @@ private fun MenuButton(app: GrimoireApp, page: PageColors, onClick: () -> Unit) 
                 .offset { IntOffset((x * freeX).roundToInt(), (y * freeY).roundToInt()) }
                 .size(size)
                 .clip(CircleShape)
-                .background(background.copy(alpha = 0.35f))
-                .border(1.5.dp, text.copy(alpha = 0.35f), CircleShape)
+                // On e-ink, see-through greys come out as noisy dots: plain paper and ink instead.
+                .background(if (eink) background else background.copy(alpha = 0.35f))
+                .border(1.5.dp, if (eink) text else text.copy(alpha = 0.35f), CircleShape)
                 .pointerInput(freeX, freeY) {
                     detectDragGestures(onDragEnd = { settings.menuButtonX = x; settings.menuButtonY = y }) { change, drag ->
                         change.consume()
@@ -254,21 +261,21 @@ private fun MenuButton(app: GrimoireApp, page: PageColors, onClick: () -> Unit) 
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Menu, "Afficher le menu", tint = text.copy(alpha = 0.55f))
+            Icon(Icons.Default.Menu, "Afficher le menu", tint = if (eink) text else text.copy(alpha = 0.55f))
         }
     }
 }
 
 /** Back to the text after following a link (a note call): shown until used. */
 @Composable
-private fun ReturnButton(page: PageColors, modifier: Modifier, onClick: () -> Unit) {
+private fun ReturnButton(page: PageColors, eink: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val text = Color(android.graphics.Color.parseColor(page.text))
     val background = Color(android.graphics.Color.parseColor(page.background))
     Row(
         modifier
             .clip(CircleShape)
-            .background(background.copy(alpha = 0.85f))
-            .border(1.5.dp, text.copy(alpha = 0.4f), CircleShape)
+            .background(if (eink) background else background.copy(alpha = 0.85f))
+            .border(1.5.dp, if (eink) text else text.copy(alpha = 0.4f), CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -286,9 +293,12 @@ private fun ReturnButton(page: PageColors, modifier: Modifier, onClick: () -> Un
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun BookView(model: BookReaderModel, epub: Epub, page: PageColors, onTap: () -> Unit) {
+private fun BookView(model: BookReaderModel, epub: Epub, page: PageColors, eink: Boolean, flash: RefreshFlash, onTap: () -> Unit) {
     val bridge = remember(model) { Bridge(model) }
     bridge.onTap = onTap
+    bridge.eink = eink
+    bridge.onTurn = { flash.pageTurned() }
+    PageKeyHandler { bridge.turn(it) }
     // Read by the WebView's client, created once: the colours must follow the chosen theme.
     bridge.page = page
     AndroidView(
@@ -304,6 +314,8 @@ private fun BookView(model: BookReaderModel, epub: Epub, page: PageColors, onTap
                 settings.textZoom = 100
                 isVerticalScrollBarEnabled = false
                 isHorizontalScrollBarEnabled = false
+                // No stretch or glow at the ends: it would redraw the e-ink page for nothing.
+                overScrollMode = android.view.View.OVER_SCROLL_NEVER
                 addJavascriptInterface(bridge, "Grimoire")
                 webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
@@ -344,11 +356,23 @@ internal class Bridge(private val model: BookReaderModel) {
     private val main = Handler(Looper.getMainLooper())
     var view: WebView? = null
     var onTap: () -> Unit = {}
+    /** A page was turned, or the scroll stopped somewhere new (counts towards the e-ink refresh). */
+    var onTurn: () -> Unit = {}
+    /** Liseuse mode: in Défilement, the top and bottom of the screen move by a screen. */
+    var eink = false
     @Volatile var page: PageColors = PageColors.LIGHT
+
+    /** Next (+1) or previous (-1) page; in Défilement, a screen down or up. */
+    fun turn(direction: Int) {
+        view?.evaluateJavascript("grimoire.turn($direction)", null)
+    }
 
     @JavascriptInterface
     fun position(fraction: Float) {
-        main.post { model.onPosition(fraction) }
+        main.post {
+            model.onPosition(fraction)
+            onTurn()
+        }
     }
 
     /** A link inside the part is followed: the place it leaves is kept. */
@@ -373,13 +397,18 @@ internal class Bridge(private val model: BookReaderModel) {
         main.post { model.previous() }
     }
 
-    /** Sides of the screen turn pages in Pages mode; anywhere else shows the menu. */
+    /**
+     * Sides of the screen turn pages in Pages mode; in Défilement on e-ink, the top and bottom
+     * move by a screen; anywhere else shows the menu. [x] and [y] are fractions of the screen.
+     */
     @JavascriptInterface
-    fun tap(x: Float) {
+    fun tap(x: Float, y: Float) {
         main.post {
             when {
-                model.paged && x < 0.3f -> view?.evaluateJavascript("grimoire.turn(-1)", null)
-                model.paged && x > 0.7f -> view?.evaluateJavascript("grimoire.turn(1)", null)
+                model.paged && x < 0.3f -> turn(-1)
+                model.paged && x > 0.7f -> turn(1)
+                !model.paged && eink && y < 0.3f -> turn(-1)
+                !model.paged && eink && y > 0.7f -> turn(1)
                 else -> onTap()
             }
         }
@@ -407,6 +436,7 @@ private fun mime(path: String) = when (path.substringAfterLast('.').lowercase())
 private fun css(model: BookReaderModel, page: PageColors): String {
     val common = """
         html, body { margin: 0 !important; padding: 0 !important; background: ${page.background} !important; }
+        html { scroll-behavior: auto !important; }
         body { -webkit-text-size-adjust: 100%; }
         #g-flow { box-sizing: border-box; color: ${page.text} !important; font-size: ${model.textSize}px !important;
                   line-height: 1.6 !important; overflow-wrap: break-word; hyphens: auto; text-align: start; }
@@ -532,6 +562,15 @@ private fun script(model: BookReaderModel, path: String, epub: Epub): String {
   }
   window.grimoire = {
     turn: function (d) {
+      if (!c.paged) {
+        // Défilement: by a screen (90 %, a line kept for context), then to the next or previous part.
+        var max = se.scrollHeight - window.innerHeight;
+        if (d > 0 && se.scrollTop >= max - 2) { Grimoire.next(); return; }
+        if (d < 0 && se.scrollTop <= 0) { Grimoire.prev(); return; }
+        // The scroll listener reports the new place.
+        se.scrollTop = Math.max(0, Math.min(max, se.scrollTop + d * window.innerHeight * 0.9));
+        return;
+      }
       var n = count(), p = page + d;
       if (p < 0) { Grimoire.prev(); return; }
       if (p >= n) { Grimoire.next(); return; }
@@ -560,7 +599,7 @@ private fun script(model: BookReaderModel, path: String, epub: Epub): String {
       return;
     }
     if (t && t.closest && t.closest('a[href], button')) return;
-    Grimoire.tap(e.clientX / window.innerWidth);
+    Grimoire.tap(e.clientX / window.innerWidth, e.clientY / window.innerHeight);
   });
   if (c.paged) {
     var x0 = null, y0 = 0;

@@ -11,6 +11,9 @@ import app.grimoire.ui.MoveBookDialog
 import app.grimoire.ui.WebScreen
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
+import app.grimoire.eink.Loading
+import app.grimoire.eink.PageKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -19,7 +22,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +53,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (savedInstanceState == null) receive(intent)
         setContent {
-            GrimoireTheme {
+            GrimoireTheme(eink = vm.app.settings.einkMode) {
                 BackHandler(enabled = vm.stack.size > 1) { vm.back() }
                 when (val s = vm.screen) {
                     Screen.Home -> HomeScreen(vm)
@@ -84,7 +86,7 @@ class MainActivity : ComponentActivity() {
             val error = vm.series[key]?.error
             Scaffold(topBar = { SuiteTopBar("Lecture", onBack = { vm.back() }) }) { padding ->
                 Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (error != null) Empty(error) else CircularProgressIndicator()
+                    if (error != null) Empty(error) else Loading()
                 }
             }
             return
@@ -97,6 +99,20 @@ class MainActivity : ComponentActivity() {
         }
         val model = remember(key, s.chapter) { ReaderModel(vm.app, vm.app.scope, s.source, details, s.chapter) }
         ReaderScreen(model, onBack = { vm.back() })
+    }
+
+    /** Page keys (volume, page up / down, arrows) go to the reader on screen, if one is. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val handler = PageKeys.handler
+        val direction = PageKeys.direction(event.keyCode)
+        if (handler != null && direction != null &&
+            (!PageKeys.isVolume(event.keyCode) || vm.app.settings.volumeKeysTurnPages)
+        ) {
+            // Both the press and the release are kept, so the volume does not change.
+            if (event.action == KeyEvent.ACTION_DOWN) handler(direction)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
