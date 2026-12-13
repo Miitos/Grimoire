@@ -47,6 +47,7 @@ class GrimoireApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        app.grimoire.source.poseidon.PoseidonCatalogue.cacheDir = cacheDir
         store.load()
         // A book's file shows as present once the library knows its name.
         scope.launch { store.data.map { it.library }.distinctUntilChanged().collect { books.rescan() } }

@@ -1,5 +1,6 @@
 package app.grimoire.source.poseidon
 
+import app.grimoire.source.Browse
 import app.grimoire.source.ChapterContent
 import app.grimoire.source.ChapterInfo
 import app.grimoire.source.Http
@@ -62,9 +63,11 @@ class PoseidonScans(override val config: SourceConfig, private val http: Http) :
         return SeriesPage(list.map { it.copy(cover = cover(it.slug)) }, hasNext = false)
     }
 
-    /** The site's "Manga" type page: the Japanese series, apart from the manhwas that fill the rest. */
-    override suspend fun mangas(page: Int): SeriesPage =
-        PoseidonParser.genre(http.get("$base/genres/manga" + if (page > 1) "?page=$page" else ""), base)
+    private val catalogue get() = PoseidonCatalogue.of(base, http)
+
+    override suspend fun genres(): List<String> = catalogue.genres()
+
+    override suspend fun browse(b: Browse, page: Int): SeriesPage = catalogue.browse(b, page)
 
     override suspend fun search(query: String, page: Int): SeriesPage {
         val url = buildString {
@@ -182,7 +185,12 @@ object PoseidonParser {
         } ?: return null
         val genres = o.arr("categories").orEmpty().filterIsInstance<JsonObject>()
             .mapNotNull { it.str("name")?.trim()?.takeIf { n -> n.isNotBlank() }?.replaceFirstChar { c -> c.titlecase(Locale.FRENCH) } }
-        val kind = if (genres.any { it.equals("manga", true) }) Kind.MANGA else Kind.WEBTOON
+        // The type (MANGA, MANHWA, MANHUA) says how pages are read; older pages had it as a genre.
+        val kind = when (o.str("type")?.uppercase(Locale.ROOT)) {
+            "MANGA" -> Kind.MANGA
+            "MANHWA", "MANHUA" -> Kind.WEBTOON
+            else -> if (genres.any { it.equals("manga", true) }) Kind.MANGA else Kind.WEBTOON
+        }
         return SeriesDetails(
             slug = o.str("slug").orEmpty(),
             title = o.str("title").orEmpty(),

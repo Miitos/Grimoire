@@ -18,10 +18,15 @@ import app.grimoire.data.WebSearch
 import app.grimoire.data.Ops
 import app.grimoire.data.SeriesProgress
 import app.grimoire.data.seriesKey
+import app.grimoire.source.Browse
 import app.grimoire.source.Catalog
+import app.grimoire.source.SeriesSummary
+import app.grimoire.source.SeriesType
+import app.grimoire.source.Sort
 import app.grimoire.source.Kind
 import app.grimoire.source.ChapterInfo
 import app.grimoire.source.SeriesDetails
+import app.grimoire.source.SeriesPage
 import app.grimoire.source.SourceConfig
 import app.grimoire.source.SourceException
 import app.grimoire.suite.SuiteUpdates
@@ -52,7 +57,25 @@ sealed interface Screen {
 /** The "Lecture" section's tabs. */
 enum class Tab(val label: String) { LIBRARY("Bibliothèque"), DISCOVER("Découvrir"), SEARCH("Recherche") }
 
-enum class Feed(val label: String) { LATEST("Récents"), POPULAR("Populaires"), MANGAS("Mangas") }
+/** The three shelves, kept apart everywhere: Japanese mangas, webtoons (manhwas, manhuas), books. */
+enum class Category(val label: String, val types: Set<SeriesType>) {
+    MANGA("Mangas", setOf(SeriesType.MANGA)),
+    WEBTOON("Webtoons", setOf(SeriesType.MANHWA, SeriesType.MANHUA)),
+    BOOK("Livres", emptySet());
+
+    companion object {
+        fun of(item: LibraryItem) = when {
+            item.source == Books.SOURCE || item.kind == Kind.NOVEL -> BOOK
+            item.kind == Kind.MANGA -> MANGA
+            else -> WEBTOON
+        }
+    }
+}
+
+/** Découvrir's lists; [GENRES] lists one genre, by popularity. */
+enum class Feed(val label: String, val sort: Sort) {
+    POPULAR("Populaires", Sort.POPULAR), LATEST("Nouveaux chapitres", Sort.LATEST), RECENT("Ajouts récents", Sort.RECENT), GENRES("Genres", Sort.POPULAR)
+}
 
 /** A series page: the details (from the cache first, then the site), and how its loading went. */
 data class SeriesView(val details: SeriesDetails? = null, val loading: Boolean = false, val error: String? = null)
@@ -76,6 +99,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     val screen get() = stack.last()
     var tab by mutableStateOf(Tab.LIBRARY)
+    /** The shelf shown in Bibliothèque and Découvrir. */
+    var category by mutableStateOf(Category.MANGA)
 
     fun open(s: Screen) {
         stack = stack + s
@@ -218,7 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.cache.save(source, details)
                 // The library keeps the title and cover up to date.
                 if (data.value.library.any { it.key == key }) {
-                    store.update(op = { d -> d.copy(library = d.library.map { if (it.key == key) it.copy(title = details.title, cover = details.cover) else it }) })
+                    store.update(op = { d -> d.copy(library = d.library.map { if (it.key == key) it.copy(title = details.title, cover = details.cover, kind = details.kind) else it }) })
                 }
                 SeriesView(details)
             } catch (e: CancellationException) {
@@ -234,6 +259,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleLibrary(source: String, details: SeriesDetails) {
         val key = seriesKey(source, details.slug)
         store.update(op = if (inLibrary(source, details.slug)) Ops.removeFromLibrary(key) else Ops.addToLibrary(source, details))
+    }
+
+    /** From a list: added with what the list knows; opening the series fills in the rest. */
+    fun toggleLibrary(source: String, s: SeriesSummary) {
+        if (inLibrary(source, s.slug)) return removeFromLibrary(seriesKey(source, s.slug))
+        val kind = if (s.type == SeriesType.MANGA) Kind.MANGA else Kind.WEBTOON
+        store.update(op = Ops.addToLibrary(source, SeriesDetails(s.slug, s.title, s.cover, kind = kind)))
+        loadSeries(source, s.slug, force = true)
     }
 
     fun markRead(source: String, slug: String, ids: Collection<String>) = store.update(op = Ops.markRead(seriesKey(source, slug), ids))
@@ -412,35 +445,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Enabled sources, or the one picked. */
     private fun sourcesFor(source: String?) = source?.let { listOf(it) } ?: app.sources.enabled().map { it.config.id }
 
-    var feed by mutableStateOf(Feed.LATEST)
+    var feed by mutableStateOf(Feed.POPULAR)
+        private set
+    /** The genre of [Feed.GENRES]. */
+    var discoverGenre by mutableStateOf<String?>(null)
         private set
     /** Null: every enabled source. */
     var discoverSource by mutableStateOf<String?>(null)
         private set
     val discover = Lister(viewModelScope, app.sources::get, ::describe) { src, page ->
-        when (feed) {
-            Feed.LATEST -> src.latest(page)
-            Feed.POPULAR -> src.popular(page)
-            Feed.MANGAS -> src.mangas(page)
-        }
+        val genre = discoverGenre
+        if (feed == Feed.GENRES && genre == null) SeriesPage(emptyList(), false)
+        else src.browse(Browse(types = category.types, sort = feed.sort, genres = setOfNotNull(genre.takeIf { feed == Feed.GENRES })), page)
     }
 
-    fun discover(feed: Feed = this.feed, source: String? = discoverSource) {
+    fun discover(feed: Feed = this.feed, source: String? = discoverSource, genre: String? = discoverGenre) {
         this.feed = feed
         discoverSource = source
+        discoverGenre = genre ?: genres.firstOrNull()
         discover.reset(sourcesFor(source))
+    }
+
+    fun pickCategory(c: Category) {
+        if (c == category) return
+        category = c
+        if (c != Category.BOOK && discover.sources.isNotEmpty()) discover()
+        else discover.clear()
+    }
+
+    /** Genres the enabled sources can filter on, loaded once. */
+    var genres by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var genresJob: Job? = null
+
+    fun loadGenres() {
+        if (genres.isNotEmpty() || genresJob?.isActive == true || !app.online.value) return
+        genresJob = viewModelScope.launch {
+            genres = app.sources.enabled().flatMap { runCatching { it.genres() }.getOrDefault(emptyList()) }.distinct()
+            if (discoverGenre == null) discoverGenre = genres.firstOrNull()
+            if (feed == Feed.GENRES && discover.listing.items.isEmpty()) discover()
+        }
     }
 
     var query by mutableStateOf("")
         private set
     var searchSource by mutableStateOf<String?>(null)
         private set
-    val search = Lister(viewModelScope, app.sources::get, ::describe) { src, page -> src.search(query, page) }
+    /** Recherche's filters; the query goes with them. */
+    var filters by mutableStateOf(Browse())
+        private set
+    val search = Lister(viewModelScope, app.sources::get, ::describe) { src, page -> src.browse(filters.copy(query = query), page) }
 
-    fun search(query: String = this.query, source: String? = searchSource) {
+    /** Without a query, the filters list the whole catalogue (by popularity at first). */
+    fun search(query: String = this.query, source: String? = searchSource, filters: Browse = this.filters) {
         this.query = query.trim()
         searchSource = source
-        if (this.query.isBlank()) search.clear() else search.reset(sourcesFor(source))
+        this.filters = filters
+        search.reset(sourcesFor(source))
     }
 
     // ---- sources ----

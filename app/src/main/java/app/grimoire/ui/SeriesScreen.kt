@@ -67,6 +67,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import app.grimoire.MainViewModel
 import app.grimoire.Screen
 import app.grimoire.data.seriesKey
@@ -94,6 +101,7 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
     var selected by remember(key) { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var chapterFilter by remember(key) { mutableStateOf(0) } // 0 tous, 1 non lus, 2 hors ligne
     fun downloaded(c: ChapterInfo) = Downloads.key(s.source, s.slug, c.id) in done
 
     Scaffold(
@@ -167,13 +175,26 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
                     }
                 }
                 item {
-                    Text(
-                        "${details.chapters.size} chapitres · ${details.chapters.count { it.id in read }} lus",
-                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                    val unread = details.chapters.count { !it.locked && it.id !in read }
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${details.chapters.size} chapitres" + if (unread > 0) " · $unread non lu" + (if (unread > 1) "s" else "") else " · tout lu",
+                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                        )
+                    }
+                    PillRow(
+                        listOf(0 to "Tous", 1 to "Non lus", 2 to "Hors ligne"), { it == chapterFilter }, { chapterFilter = it },
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     )
+                    HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.onSurface)
                 }
-                items(details.chapters, key = { it.id }) { c ->
+                val shown = when (chapterFilter) {
+                    1 -> details.chapters.filter { it.id !in read }
+                    2 -> details.chapters.filter { downloaded(it) }
+                    else -> details.chapters
+                }
+                if (shown.isEmpty()) item { Empty(if (chapterFilter == 1) "Tout est lu." else "Aucun chapitre téléchargé.") }
+                items(shown, key = { it.id }) { c ->
                     val isRead = c.id in read
                     val isDone = downloaded(c)
                     val pct = running[Downloads.key(s.source, s.slug, c.id)]
@@ -194,6 +215,10 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
                             .alpha(if (!available) 0.38f else if (isRead) 0.55f else 1f),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box(
+                            Modifier.padding(end = 12.dp).size(10.dp).clip(CircleShape)
+                                .background(if (!isRead && !c.locked) MaterialTheme.colorScheme.primary else Color.Transparent),
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(c.name, fontWeight = if (isRead) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val page = progress?.pages?.get(c.id)
@@ -232,29 +257,33 @@ fun SeriesScreen(vm: MainViewModel, s: Screen.Series) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(vm: MainViewModel, s: Screen.Series, details: app.grimoire.source.SeriesDetails?) {
     var expanded by remember { mutableStateOf(false) }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val shape = RoundedCornerShape(6.dp)
     Row(Modifier.padding(16.dp)) {
-        Cover(details?.cover ?: s.cover, s.source, Modifier.width(110.dp).height(157.dp).clip(MaterialTheme.shapes.medium))
-        Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(details?.title ?: s.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Cover(details?.cover ?: s.cover, s.source, Modifier.width(130.dp).height(186.dp).clip(shape).border(2.dp, ink, shape))
+        Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(details?.title ?: s.title, fontFamily = TitleFont, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 28.sp)
             listOfNotNull(details?.author, details?.artist?.takeIf { it != details?.author }).takeIf { it.isNotEmpty() }?.let {
                 Text(it.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            details?.status?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+            if (details != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tag(if (details.kind == app.grimoire.source.Kind.MANGA) "Manga" else "Webtoon", strong = true)
+                    details.status?.let { Tag(it) }
+                    details.genres.filterNot { it.equals("manga", true) || it.equals("manhwa", true) || it.equals("manhua", true) }.take(6).forEach { Tag(it) }
+                }
+            }
             val sourceName = vm.data.value.sources.firstOrNull { it.id == s.source }?.name
             if (sourceName != null) Text(sourceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if (details != null) {
-        if (details.genres.isNotEmpty()) {
-            Text(details.genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-        }
-        details.description?.let { d ->
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).tappable { expanded = !expanded }) {
-                Text(d, style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
-            }
+    details?.description?.let { d ->
+        Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp).tappable { expanded = !expanded }) {
+            Text(d, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp, maxLines = if (expanded) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
         }
     }
 }
