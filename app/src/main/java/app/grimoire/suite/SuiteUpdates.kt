@@ -121,7 +121,7 @@ class SuiteUpdates(
                 ready.copy(note = "Autorise l'installation d'applications, puis touche « Installer ».")
             }
             else -> {
-                updater.install(ready.apk)
+                updater.install(ready.apk) { error -> state = UpdateState.Failed(error, ready.release) }
                 ready.copy(note = null)
             }
         }

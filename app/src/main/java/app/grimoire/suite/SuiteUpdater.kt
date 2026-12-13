@@ -3,10 +3,14 @@
 package app.grimoire.suite
 
 import android.content.Context
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.widget.Toast
 import android.net.Uri
 import android.provider.Settings
-import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -24,7 +28,8 @@ data class Release(val build: Int, val url: String, val sizeBytes: Long, val sha
 /**
  * Self-update from the rolling `latest` GitHub release of [repo] ("Owner/Name"): its title ends with
  * the build number and it carries one `.apk`. Android only installs an APK signed with the key of the
- * installed app, so a tampered file cannot replace it. [authority] is the app's FileProvider, which
+ * installed app, so a tampered file cannot replace it. [authority] is the app's FileProvider (kept for
+ * the suite's signature; installs now go through an install session), which
  * must expose `cache/updates/`.
  */
 class SuiteUpdater(private val context: Context, private val repo: String, private val authority: String) {
@@ -120,13 +125,40 @@ class SuiteUpdater(private val context: Context, private val repo: String, priva
         )
     }
 
-    /** Opens Android's install screen; the user confirms there. */
-    fun install(apk: File) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(FileProvider.getUriForFile(context, authority, apk), "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+    /**
+     * Installs [apk] through an Android install session: the whole file is copied into the session
+     * first, then Android asks the user to confirm ([InstallResultReceiver] opens that screen).
+     * Unlike handing Android a link to the file, nothing is read from this app while it installs:
+     * readers like the Boox freeze an app in the background, which left the install hanging.
+     * The copy runs off the main thread; [onError] gets a message on the main thread.
+     */
+    fun install(apk: File, onError: (String) -> Unit = {}) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread {
+            try {
+                val installer = context.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                    setAppPackageName(context.packageName)
+                    setSize(apk.length())
+                }
+                val id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    session.openWrite("update.apk", 0, apk.length()).use { out ->
+                        apk.inputStream().use { it.copyTo(out, 64 * 1024) }
+                        session.fsync(out)
+                    }
+                    val result = PendingIntent.getBroadcast(
+                        context, id,
+                        Intent(context, InstallResultReceiver::class.java).setPackage(context.packageName),
+                        // Mutable: Android adds the result to it.
+                        PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+                    )
+                    session.commit(result.intentSender)
+                }
+            } catch (e: Exception) {
+                main.post { onError("Installation impossible : ${e.message ?: e.javaClass.simpleName}") }
+            }
+        }.start()
     }
 
     private fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -134,5 +166,28 @@ class SuiteUpdater(private val context: Context, private val repo: String, priva
         readTimeout = 30_000
         instanceFollowRedirects = true
         setRequestProperty("User-Agent", "${context.packageName}/${installedBuild()}")
+    }
+}
+
+/**
+ * Android's answers to an install session: shows its confirmation screen when it asks for one,
+ * and tells why when the install failed. On success the app is replaced (and closed) by Android.
+ */
+class InstallResultReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                else intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            PackageInstaller.STATUS_SUCCESS -> Unit
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Unit // the user said no
+            else -> {
+                val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                Toast.makeText(context, "Mise à jour non installée${if (why.isNotBlank()) " : $why" else ""}", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
