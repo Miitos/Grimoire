@@ -5,6 +5,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import app.grimoire.eink.EInk
 
+/** How the pages of a chapter are sized in Défilement (Pages mode always shows a whole page). */
+enum class PageFit(val raw: String, val label: String) {
+    /** Pages (manga, ratio up to 2.5) fit the screen; long webtoon strips take the width. */
+    AUTO("auto", "Auto"),
+    WIDTH("width", "Largeur de l'écran"),
+    SCREEN("screen", "Écran entier");
+
+    companion object {
+        fun of(raw: String?) = entries.firstOrNull { it.raw == raw } ?: AUTO
+    }
+}
+
 /** Device-only preferences (not synced): they depend on the phone, not on the reader. */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -48,6 +60,13 @@ class Settings(context: Context) {
     var bookTheme: String
         get() = prefs.getString("book_theme", "auto") ?: "auto"
         set(v) = prefs.edit().putString("book_theme", v).apply()
+
+    private val fit = mutableStateOf(PageFit.of(prefs.getString("page_fit", null)))
+
+    /** Size of the pages in Défilement; Compose state, so an open reader follows a change. */
+    var pageFit: PageFit
+        get() = fit.value
+        set(v) { fit.value = v; prefs.edit().putString("page_fit", v.raw).apply() }
 
     // Liseuse (e-ink) mode. Kept as Compose state too, so screens follow a change at once.
     private val eink = mutableStateOf(prefs.getBoolean("eink", EInk.isBoox))

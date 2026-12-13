@@ -68,6 +68,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.grimoire.GrimoireApp
+import app.grimoire.PageFit
 import app.grimoire.eink.Appear
 import app.grimoire.eink.EInk
 import app.grimoire.eink.Loading
@@ -188,12 +189,19 @@ internal fun Immersive(hidden: Boolean, keepOn: Boolean) {
 }
 
 @Composable
-private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, scale: ContentScale) {
+private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, scale: ContentScale, screenHeight: androidx.compose.ui.unit.Dp? = null) {
     val context = LocalContext.current
     val app = context.applicationContext as GrimoireApp
     val eink = LocalEInk.current
     val ink = inkColor()
     var attempt by remember { mutableIntStateOf(0) }
+    // Height / width of the loaded image: a page (manga, up to 2.5) or a long strip (webtoon, 8 and more).
+    var ratio by remember(model) { mutableFloatStateOf(0f) }
+    val fitScreen = screenHeight != null && when (app.settings.pageFit) {
+        PageFit.SCREEN -> true
+        PageFit.WIDTH -> false
+        PageFit.AUTO -> ratio > 0f && ratio <= 2.5f
+    }
     val request = remember(model, attempt) {
         ImageRequest.Builder(context).data(model)
             .apply { if (headers.isNotEmpty()) httpHeaders(NetworkHeaders.Builder().apply { headers.forEach { (k, v) -> set(k, v) } }.build()) }
@@ -201,7 +209,13 @@ private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, s
             .build()
     }
     SubcomposeAsyncImage(
-        model = request, contentDescription = null, contentScale = scale, modifier = modifier,
+        model = request, contentDescription = null,
+        contentScale = if (fitScreen) ContentScale.Fit else scale,
+        modifier = if (fitScreen && screenHeight != null) modifier.heightIn(max = screenHeight) else modifier,
+        onSuccess = { state ->
+            val image = state.result.image
+            if (image.width > 0) ratio = image.height.toFloat() / image.width
+        },
         colorFilter = if (eink && app.settings.einkContrast) EInk.imageFilter else null,
         loading = { Box(Modifier.fillMaxWidth().heightIn(min = 420.dp), Alignment.Center) { Loading(color = if (eink) ink else ink.copy(alpha = 0.6f)) } },
         error = {
@@ -241,6 +255,8 @@ private fun ScrollReader(model: ReaderModel, content: Loaded.Images, flash: Refr
         flash.pageTurned()
     }
     PageKeyHandler { screen(it) }
+    // The screen's height: a page fitted to the screen is at most this tall (Paramètres › Taille des pages).
+    val screenHeight = with(androidx.compose.ui.platform.LocalDensity.current) { height.toDp() }.takeIf { height > 0 }
 
     LaunchedEffect(list, model.chapter) {
         snapshotFlow {
@@ -312,7 +328,7 @@ private fun ScrollReader(model: ReaderModel, content: Loaded.Images, flash: Refr
             },
         ) {
             itemsIndexed(content.pages, key = { i, _ -> "${model.chapter.id}-$i" }) { _, p ->
-                Page(p, content.headers, Modifier.fillMaxWidth(), ContentScale.FillWidth)
+                Page(p, content.headers, Modifier.fillMaxWidth(), ContentScale.FillWidth, screenHeight)
             }
             item(key = "end-${model.chapter.id}") { ChapterEnd(model) }
         }
