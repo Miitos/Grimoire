@@ -34,7 +34,7 @@ class GrimoireApp : Application(), SingletonImageLoader.Factory {
     val cache by lazy { SeriesCache(this) }
     val downloads by lazy { Downloads(this, scope) }
     val sources by lazy { Sources(store, http) }
-    val updater by lazy { SuiteUpdater(this, "Miitos/Grimoire-liseuse", "$packageName.fileprovider") }
+    val updater by lazy { SuiteUpdater(this, "Miitos/Grimoire", "$packageName.fileprovider") }
     val settings by lazy { Settings(this) }
     val books by lazy { Books(this, http, store) }
     val lookup by lazy { BookLookup(http) }

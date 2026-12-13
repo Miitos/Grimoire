@@ -93,5 +93,5 @@ release (the `.exe` asset). Tests: `cd windows && python -m pytest tests -q`.
 CI only (`.github/workflows/build-apk.yml`): tests, signed APK, Windows exe, rolling `latest`
 release carrying both. Signing
 key and secrets: [docs/RELEASE.md](docs/RELEASE.md). Install:
-<https://github.com/KrustyLeBot/Grimoire/releases/download/latest/grimoire.apk> (Android),
-<https://github.com/KrustyLeBot/Grimoire/releases/download/latest/Grimoire.exe> (Windows)
+<https://github.com/Miitos/Grimoire/releases/download/latest/grimoire.apk> (Android),
+<https://github.com/Miitos/Grimoire/releases/download/latest/Grimoire.exe> (Windows)
