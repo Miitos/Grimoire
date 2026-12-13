@@ -55,6 +55,19 @@ data class WebSearch(val name: String, val url: String) {
 
     companion object {
         const val PLACEHOLDER = "{q}"
+
+        /**
+         * An OpenSearch template (…?query={searchTerms}&page={startPage}) as a search address:
+         * the terms become {q}, the other parameters (page, count…) are dropped.
+         */
+        fun fromTemplate(template: String): String? {
+            if ("{searchTerms}" !in template) return null
+            val marked = template.replace("{searchTerms}", "\u0000")
+            val cleaned = marked.replace(Regex("([?&])[^&=?#]+=\\{[^}]*\\}"), "$1").replace(Regex("[?&]{2,}"), "&")
+                .replace("?&", "?").trimEnd('&', '?')
+                .replace(Regex("\\{[^}]*\\}"), "")
+            return cleaned.replace("\u0000", PLACEHOLDER)
+        }
     }
 }
 

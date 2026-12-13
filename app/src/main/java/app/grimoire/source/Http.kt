@@ -56,7 +56,7 @@ class Http {
         .cookieJar(cookies)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
-        .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", USER_AGENT).build()) }
+        .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", userAgent).build()) }
         .build()
 
     private val pages: OkHttpClient = images.newBuilder().addInterceptor(pacing).build()
@@ -83,6 +83,18 @@ class Http {
     }
 
     companion object {
+        /**
+         * The device's own WebView identity (set by the app at start), so the app and its web pages
+         * look like the same browser: anti-robot checks (Cloudflare…) tie their pass to it and refuse
+         * a browser claiming a newer Chrome than the one actually running.
+         */
+        @Volatile var userAgent: String = USER_AGENT
+
+        /** The WebView's identity without its "wv" mark, which some sites refuse. */
+        fun deviceAgent(context: android.content.Context): String = runCatching {
+            android.webkit.WebSettings.getDefaultUserAgent(context).replace("; wv)", ")").replace(" Version/4.0", "")
+        }.getOrDefault(USER_AGENT)
+
         const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
         private const val SPACING_MS = 350L

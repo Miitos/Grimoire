@@ -19,6 +19,9 @@ same self-update, same Proton Drive sync through Synchrotron.
   shown, each with ✕. Cards carry a + to add the series to the library. Poseidon's whole catalogue
   (about 800 series) is loaded once and kept on the phone for 12 hours, so filters apply at once.
   Under Livres: open an EPUB, or look the typed title up on the book websites set up in Sources.
+- **Sources › Ajouter**: a manga/webtoon source, or a book website: type its address and
+  Détecter finds its search (OpenSearch), or paste the results page of a search for "grimoire".
+  Web pages (login, book sites) use the device's own browser identity, so anti-robot checks pass.
 - **Historique** (in Paramètres): last chapters read, by day.
 - **Lecteur**: vertical scroll (webtoons) or pages (manga, optional right-to-left), zoom, keeps the
   page, marks a chapter read when its last page is reached. In Défilement, **Paramètres › Taille des pages**:

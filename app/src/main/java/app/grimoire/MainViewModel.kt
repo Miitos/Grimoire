@@ -453,6 +453,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeWebSearch(index: Int) = store.update(op = Ops.removeWebSearch(index))
 
+    /**
+     * The search address of a site, from what the user typed: kept if it holds {q}; the word
+     * "grimoire" searched on the site and copied from the address bar becomes {q}; else the
+     * site's own search description (OpenSearch), when it publishes one. Null if none of these.
+     */
+    suspend fun detectSearch(typed: String): String? {
+        val raw = typed.trim().let { if (it.startsWith("http")) it else "https://$it" }
+        if (WebSearch.PLACEHOLDER in raw) return raw
+        if (Regex("grimoire", RegexOption.IGNORE_CASE).containsMatchIn(raw.substringAfter("://").substringAfter('/'))) {
+            return raw.replace(Regex("grimoire", RegexOption.IGNORE_CASE), WebSearch.PLACEHOLDER)
+        }
+        return runCatching {
+            val home = app.http.get(raw)
+            val doc = org.jsoup.Jsoup.parse(home, raw)
+            val link = doc.selectFirst("link[rel=search][type*=opensearch]")?.absUrl("href")?.takeIf { it.isNotBlank() } ?: return null
+            val xml = org.jsoup.Jsoup.parse(app.http.get(link), link, org.jsoup.parser.Parser.xmlParser())
+            val url = xml.select("Url").firstOrNull { it.attr("type").contains("html") }?.attr("template") ?: return null
+            WebSearch.fromTemplate(url)
+        }.getOrNull()
+    }
+
     fun openWeb(search: WebSearch, query: String) = open(Screen.Web(search.urlFor(query), search.name))
 
     fun removeBook(id: String) {

@@ -15,7 +15,12 @@ import app.grimoire.source.Http
 fun WebView.siteSettings() {
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
-    settings.userAgentString = Http.USER_AGENT
+    settings.userAgentString = Http.userAgent
+    // Pages laid out for the phone's width, which can still be zoomed with two fingers.
+    settings.useWideViewPort = true
+    settings.loadWithOverviewMode = true
+    settings.builtInZoomControls = true
+    settings.displayZoomControls = false
     // window.open and target="_blank" reach onCreateWindow instead of being dropped.
     settings.setSupportMultipleWindows(true)
     settings.javaScriptCanOpenWindowsAutomatically = true

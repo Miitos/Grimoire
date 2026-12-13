@@ -15,6 +15,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.BackHandler
+import android.content.Intent
+import android.net.Uri
+import app.grimoire.data.WebSearch
+import app.grimoire.eink.LocalEInk
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +69,7 @@ import app.grimoire.suite.SuiteTopBar
 fun SourcesScreen(vm: MainViewModel) {
     val data by vm.data.collectAsState()
     var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<Int?, WebSearch>?>(null) }
     Scaffold(
         topBar = { SuiteTopBar("Sources", onBack = { vm.back() }) },
         floatingActionButton = {
@@ -72,23 +89,41 @@ fun SourcesScreen(vm: MainViewModel) {
             }
             Column(Modifier.padding(16.dp)) {
                 SettingsHint(
-                    "Les sources sont intégrées à l'application ; une nouvelle sorte de source arrive avec une mise à jour. " +
+                    "Les sources de mangas et webtoons sont intégrées à l'application ; une nouvelle sorte arrive avec une mise à jour. " +
                         "Leur réglage est enregistré dans Documents/Grimoire et suit sur tes appareils.",
                 )
             }
-            Spacer(Modifier.height(80.dp))
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SectionTitle("Sites de livres")
+                SettingsHint("Des sites où chercher un livre depuis Explorer › Livres ou la page d'un livre. Ils s'ouvrent dans Grimoire : un EPUB téléchargé arrive directement dans ta bibliothèque.")
+            }
+            data.webSearches.forEachIndexed { i, w ->
+                ListItem(
+                    headlineContent = { Text(w.name, fontWeight = FontWeight.SemiBold) },
+                    supportingContent = { Text(w.url.removePrefix("https://"), maxLines = 1) },
+                    leadingContent = { Icon(Icons.Default.Public, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = { IconButton(onClick = { vm.removeWebSearch(i) }) { Icon(Icons.Default.DeleteOutline, "Supprimer") } },
+                    modifier = Modifier.tappable { editing = i to w },
+                )
+            }
+            if (data.webSearches.isEmpty()) Empty("Aucun site de livres.")
+            Spacer(Modifier.height(96.dp))
         }
     }
     if (adding) {
         AlertDialog(
             onDismissRequest = { adding = false },
-            title = { Text("Ajouter une source") },
+            title = { Text("Ajouter") },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Mangas et webtoons", fontWeight = FontWeight.Bold)
                     Catalog.types.forEach { t ->
+                        val existing = data.sources.count { it.type == t.id }
                         ListItem(
                             headlineContent = { Text(t.name, fontWeight = FontWeight.SemiBold) },
-                            supportingContent = { Text("${t.lang.uppercase()} · ${t.description}") },
+                            supportingContent = {
+                                Text("${t.lang.uppercase()} · ${t.description}" + if (existing > 0) "\nDéjà ajoutée : en ajouter une deuxième sert seulement pour une autre adresse du site." else "")
+                            },
                             modifier = Modifier.tappable {
                                 adding = false
                                 val id = vm.addSource(t.id)
@@ -97,12 +132,81 @@ fun SourcesScreen(vm: MainViewModel) {
                             },
                         )
                     }
+                    Text("Livres", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                    ListItem(
+                        headlineContent = { Text("Site de livres", fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text("N'importe quel site où chercher et télécharger des EPUB : il s'ouvre dans Grimoire depuis Explorer › Livres.") },
+                        leadingContent = { Icon(Icons.Default.Public, null) },
+                        modifier = Modifier.tappable { adding = false; editing = null to WebSearch("", "") },
+                    )
                 }
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { adding = false }) { Text("Annuler") } },
         )
     }
+    editing?.let { (index, search) -> WebSearchDialog(vm, index, search) { editing = null } }
+}
+
+/**
+ * Adds or edits a book site. The user can type the site's address only: Grimoire finds its search
+ * (OpenSearch), or takes an address copied after searching "grimoire" on the site.
+ */
+@Composable
+fun WebSearchDialog(vm: MainViewModel, index: Int?, search: WebSearch, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember(index) { mutableStateOf(search.name) }
+    var url by remember(index) { mutableStateOf(search.url) }
+    var status by remember(index) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val valid = name.isNotBlank() && url.startsWith("http") && WebSearch.PLACEHOLDER in url
+    fun detect() {
+        busy = true
+        status = "Recherche de la page de recherche du site…"
+        scope.launch {
+            val found = vm.detectSearch(url)
+            busy = false
+            if (found != null) {
+                url = found
+                if (name.isBlank()) name = android.net.Uri.parse(found).host.orEmpty().removePrefix("www.")
+                status = "Trouvé. Vérifie avec « Essayer », puis enregistre."
+            } else {
+                status = "Pas trouvé automatiquement. Sur le site, cherche le mot grimoire, copie l'adresse de la page de résultats et colle-la ici."
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (index == null) "Ajouter un site de livres" else "Modifier le site") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    url, { url = it; status = null }, label = { Text("Adresse du site") }, singleLine = true,
+                    placeholder = { Text("exemple.com") }, modifier = Modifier.fillMaxWidth(),
+                )
+                SettingsHint(
+                    "Tape l'adresse du site puis « Détecter ». Sinon : cherche grimoire sur le site, copie l'adresse des résultats et colle-la. " +
+                        "Avancé : écris {q} là où va la recherche, par exemple https://exemple.com/s/{q}",
+                )
+                status?.let { SettingsHint(it, color = MaterialTheme.colorScheme.primary) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { detect() }, enabled = url.isNotBlank() && !busy && WebSearch.PLACEHOLDER !in url) { Text("Détecter") }
+                    OutlinedButton(onClick = {
+                        // Kept first, so trying it does not lose what was typed.
+                        val w = WebSearch(name.trim(), url.trim())
+                        vm.saveWebSearch(index, w)
+                        onDone()
+                        vm.openWeb(w, "grimoire")
+                    }, enabled = valid) { Text("Enregistrer et essayer") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.saveWebSearch(index, WebSearch(name.trim(), url.trim())); onDone() }, enabled = valid) { Text("Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
 }
 
 @Composable
@@ -166,27 +270,60 @@ fun SourceEditScreen(vm: MainViewModel, id: String) {
     }
 }
 
-/** The site in a WebView, with the app's user agent: its cookies (login, anti-bot) are shared with Grimoire. */
+/**
+ * The site in a WebView, with the device's own browser identity: its cookies (login, anti-robot
+ * check) are shared with Grimoire. Back goes back in the site; if the page does not get through
+ * on the reader, the site can be opened in the browser instead.
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LoginScreen(vm: MainViewModel, id: String) {
     val config = vm.data.value.sources.firstOrNull { it.id == id } ?: return
+    val context = LocalContext.current
+    var view by remember { mutableStateOf<WebView?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var current by remember { mutableStateOf(config.baseUrl) }
     DisposableEffect(Unit) { onDispose { CookieManager.getInstance().flush() } }
+    BackHandler { if (view?.canGoBack() == true) view?.goBack() else vm.back() }
     Scaffold(topBar = {
         SuiteTopBar("Connexion · ${config.name}", onBack = { vm.back() }) {
+            IconButton(onClick = { view?.reload() }) { Icon(Icons.Default.Refresh, "Recharger") }
+            IconButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current))) }) {
+                Icon(Icons.AutoMirrored.Filled.OpenInNew, "Ouvrir dans le navigateur")
+            }
             TextButton(onClick = { vm.back() }) { Text("Terminé") }
         }
     }) { padding ->
-        AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    siteSettings()
-                    webViewClient = WebViewClient()
-                    webChromeClient = PopupChromeClient()
-                    loadUrl(config.baseUrl)
-                }
-            },
-            modifier = Modifier.padding(padding).fillMaxSize(),
-        )
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            SettingsHint(
+                "Connecte-toi ou passe la vérification, puis touche Terminé. Si la page reste bloquée, touche ↻ ; " +
+                    "en dernier recours ↗ ouvre le site dans le navigateur (la connexion n'y est pas partagée avec Grimoire).",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            if (progress in 0.01f..0.99f) {
+                if (LocalEInk.current) Text("Chargement… ${(progress * 100).toInt()} %", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 16.dp))
+                else LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        siteSettings()
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(v: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                current = url
+                            }
+                        }
+                        webChromeClient = object : PopupChromeClient() {
+                            override fun onProgressChanged(v: WebView, newProgress: Int) {
+                                progress = newProgress / 100f
+                            }
+                        }
+                        loadUrl(config.baseUrl)
+                        view = this
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

@@ -63,7 +63,6 @@ fun SettingsScreen(vm: MainViewModel) {
     val data by vm.data.collectAsState()
     val bookBytes = remember { vm.app.books.sizeBytes() }
     var bookTheme by remember { mutableStateOf(BookTheme.of(settings.bookTheme)) }
-    var editing by remember { mutableStateOf<Pair<Int?, WebSearch>?>(null) }
     var volumeKeys by remember { mutableStateOf(settings.volumeKeysTurnPages) }
     var refreshEvery by remember { mutableFloatStateOf(settings.einkRefreshEvery.toFloat()) }
 
@@ -72,7 +71,7 @@ fun SettingsScreen(vm: MainViewModel) {
             SectionTitle("Sources")
             SettingsCard {
                 Text("${vm.data.value.sources.size} source(s)", fontWeight = FontWeight.SemiBold)
-                SettingsHint("Ajouter, régler l'adresse d'un site, se connecter, activer les chapitres premium…")
+                SettingsHint("Sources de mangas et webtoons, sites de livres : ajouter, régler l'adresse, se connecter, chapitres premium…")
                 OutlinedButton(onClick = { vm.open(Screen.Sources) }) { Text("Gérer les sources") }
             }
 
@@ -151,21 +150,6 @@ fun SettingsScreen(vm: MainViewModel) {
                 SettingsHint("Les infos des livres (couverture, auteurs, résumé) viennent d'Open Library et du catalogue de la BnF, d'après l'ISBN. Un livre non reconnu se retrouve en saisissant son ISBN sur sa page.")
             }
 
-            SectionTitle("Recherche web")
-            SettingsCard {
-                SettingsHint("Des sites où chercher un livre depuis Recherche ou depuis la page d'un livre. Ils s'ouvrent dans Grimoire : un EPUB téléchargé arrive directement dans ta bibliothèque, avec son lien.")
-                data.webSearches.forEachIndexed { i, w ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).tappable { editing = i to w }) {
-                            Text(w.name, fontWeight = FontWeight.SemiBold)
-                            SettingsHint(w.url)
-                        }
-                        IconButton(onClick = { vm.removeWebSearch(i) }) { Icon(Icons.Default.DeleteOutline, "Supprimer") }
-                    }
-                }
-                OutlinedButton(onClick = { editing = null to WebSearch("", "https://") }) { Text("Ajouter un site") }
-            }
-
             SyncSettings(vm.store.syncPath)
             UpdateSettings(vm.updates)
             AboutSettings(
@@ -174,26 +158,6 @@ fun SettingsScreen(vm: MainViewModel) {
             )
             Spacer(Modifier.height(32.dp))
         }
-    }
-    editing?.let { (index, search) ->
-        var name by remember(index) { mutableStateOf(search.name) }
-        var url by remember(index) { mutableStateOf(search.url) }
-        val valid = name.isNotBlank() && url.startsWith("http") && WebSearch.PLACEHOLDER in url
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(if (index == null) "Ajouter un site" else "Modifier le site") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(url, { url = it }, label = { Text("Adresse de recherche") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    SettingsHint("Écris {q} là où va la recherche (titre, auteur ou ISBN), par exemple https://exemple.com/s/{q}")
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { vm.saveWebSearch(index, WebSearch(name.trim(), url.trim())); editing = null }, enabled = valid) { Text("Enregistrer") }
-            },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Annuler") } },
-        )
     }
     if (confirmDelete) {
         ConfirmDialog(

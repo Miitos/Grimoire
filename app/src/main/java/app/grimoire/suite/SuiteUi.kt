@@ -150,8 +150,8 @@ fun SettingsCard(content: @Composable () -> Unit) {
 
 /** Secondary line of a settings card. */
 @Composable
-fun SettingsHint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+fun SettingsHint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier)
 }
 
 /** "Synchronisation" section: the folder is set up in Synchrotron, the app only asks for syncs. */
