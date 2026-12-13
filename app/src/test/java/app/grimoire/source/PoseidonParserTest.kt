@@ -70,6 +70,25 @@ class PoseidonParserTest {
     }
 
     @Test
+    fun genre() {
+        val html = """
+            <nav><ol><li><a href="/">Accueil</a></li><li><a href="/genres">Genres</a></li></ol></nav>
+            <ul aria-label="Séries Manga">
+              <li><a title="Lire Blue Lock" href="/serie/blue-lock"><img src="https://poseidon-scans.net/api/covers/blue-lock.webp" alt="x"/><div><h2>Blue Lock</h2><span>300 chapitres</span></div></a></li>
+              <li><a href="/serie/one-piece"><h2>One Piece</h2></a></li>
+              <li><a href="/serie/blue-lock"><h2>Blue Lock</h2></a></li>
+            </ul>
+            <div><a href="/genres/manga?page=2">2</a><a href="/genres/manga?page=2"><span>Suivant</span></a></div>
+        """
+        val page = PoseidonParser.genre(html, "https://poseidon-scans.net")
+        assertEquals(listOf("blue-lock", "one-piece"), page.items.map { it.slug })
+        assertEquals("Blue Lock", page.items[0].title)
+        assertEquals("https://poseidon-scans.net/api/covers/blue-lock.webp", page.items[0].cover)
+        assertTrue(page.hasNext)
+        assertFalse(PoseidonParser.genre("<ul><li><a href=\"/serie/x\"><h2>X</h2></a></li></ul>", "https://poseidon-scans.net").hasNext)
+    }
+
+    @Test
     fun details() {
         val flight = """0:{"title":"Solo","slug":"solo","description":" Un chasseur. ","status":"en cours","author":"Chugong","categories":[{"name":"action"},{"name":"manga"}]}"""
         val push = "[1," + kotlinx.serialization.json.JsonPrimitive(flight + "\n") + "]"

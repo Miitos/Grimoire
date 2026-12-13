@@ -228,10 +228,16 @@ private fun ScrollReader(model: ReaderModel, content: Loaded.Images, flash: Refr
     var offsetX by remember(model.chapter) { mutableFloatStateOf(0f) }
     val eink = LocalEInk.current
     var height by remember { mutableIntStateOf(0) }
-    // E-ink: the strip moves by whole screens (90 %, a line kept for context), at once.
+    val scope = rememberCoroutineScope()
+    // E-ink: the strip moves at once, page by page: a page that fits shows whole, its top at the
+    // top of the screen; a taller one goes by whole screens. Nothing of the previous screen stays.
     fun screen(direction: Int) {
         if (height <= 0) return
-        list.dispatchRawDelta(direction * height * 0.9f / scale)
+        if (scale > 1f) {
+            list.dispatchRawDelta(direction * height * 0.9f / scale)
+        } else {
+            scope.launch { pageStep(list, direction, height) }
+        }
         flash.pageTurned()
     }
     PageKeyHandler { screen(it) }
@@ -309,6 +315,31 @@ private fun ScrollReader(model: ReaderModel, content: Loaded.Images, flash: Refr
                 Page(p, content.headers, Modifier.fillMaxWidth(), ContentScale.FillWidth)
             }
             item(key = "end-${model.chapter.id}") { ChapterEnd(model) }
+        }
+    }
+}
+
+/**
+ * One step of the webtoon strip on e-ink, [direction] +1 down or -1 up, the screen being [height]
+ * pixels: to the top of the next page when it starts on screen, else by a whole screen; back, to
+ * the top of the current page, else to the previous page (its end when it is taller than the screen).
+ */
+private suspend fun pageStep(list: androidx.compose.foundation.lazy.LazyListState, direction: Int, height: Int) {
+    val items = list.layoutInfo.visibleItemsInfo
+    if (items.isEmpty()) return
+    if (direction > 0) {
+        val next = items.firstOrNull { it.offset > 0 }
+        list.dispatchRawDelta(if (next != null && next.offset < height) next.offset.toFloat() else height.toFloat())
+        return
+    }
+    val first = items.first()
+    when {
+        first.offset < 0 && -first.offset <= height -> list.dispatchRawDelta(first.offset.toFloat())
+        first.offset < 0 -> list.dispatchRawDelta(-height.toFloat())
+        first.index > 0 -> {
+            list.scrollToItem(first.index - 1)
+            val previous = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == first.index - 1 }
+            if (previous != null && previous.size > height) list.dispatchRawDelta((previous.size - height).toFloat())
         }
     }
 }

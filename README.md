@@ -11,7 +11,8 @@ same self-update, same Proton Drive sync through Synchrotron.
 
 - **Bibliothèque**: series being read, with unread counts and the next chapter to read. Offline,
   only what is downloaded can be opened; the rest is greyed out.
-- **Découvrir**: latest or popular series across every enabled source (or one), interleaved.
+- **Découvrir**: latest or popular series, or mangas only (Poseidon's "Manga" type page), across
+  every enabled source (or one), interleaved.
 - **Recherche**: search everywhere, or in one source.
 - **Historique** (in Paramètres): last chapters read, by day.
 - **Lecteur**: vertical scroll (webtoons) or pages (manga, optional right-to-left), zoom, keeps the
@@ -37,7 +38,9 @@ On an Onyx Boox (detected automatically) or with **Paramètres › Liseuse › M
 - Contrasted light theme (black ink on white, dark saturated accent, no pale tints), always light;
   no ripples, fades or crossfades, and no spinning wheels: "Chargement…" instead.
 - Pages turn at once: in Pages mode a swipe or a tap on a side jumps to the page (the pager does not
-  slide); in Défilement (webtoons, text, books) a tap on the top or bottom third moves by a screen.
+  slide); in Défilement a tap on the top or bottom third moves on: webtoon pages by page (the next
+  page's top at the top of the screen, a taller page by whole screens, nothing of the previous
+  screen left), text and books by a screen.
   The middle of the screen still opens the menu.
 - Physical buttons: page up / down keys and arrows always turn pages in the readers; the volume
   keys too, unless turned off in Paramètres. At the end card, "next" opens the next chapter.

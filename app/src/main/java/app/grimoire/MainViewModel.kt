@@ -52,7 +52,7 @@ sealed interface Screen {
 /** The "Lecture" section's tabs. */
 enum class Tab(val label: String) { LIBRARY("Bibliothèque"), DISCOVER("Découvrir"), SEARCH("Recherche") }
 
-enum class Feed(val label: String) { LATEST("Récents"), POPULAR("Populaires") }
+enum class Feed(val label: String) { LATEST("Récents"), POPULAR("Populaires"), MANGAS("Mangas") }
 
 /** A series page: the details (from the cache first, then the site), and how its loading went. */
 data class SeriesView(val details: SeriesDetails? = null, val loading: Boolean = false, val error: String? = null)
@@ -418,7 +418,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var discoverSource by mutableStateOf<String?>(null)
         private set
     val discover = Lister(viewModelScope, app.sources::get, ::describe) { src, page ->
-        if (feed == Feed.LATEST) src.latest(page) else src.popular(page)
+        when (feed) {
+            Feed.LATEST -> src.latest(page)
+            Feed.POPULAR -> src.popular(page)
+            Feed.MANGAS -> src.mangas(page)
+        }
     }
 
     fun discover(feed: Feed = this.feed, source: String? = discoverSource) {

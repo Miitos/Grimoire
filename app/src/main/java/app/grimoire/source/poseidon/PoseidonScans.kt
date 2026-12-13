@@ -62,6 +62,10 @@ class PoseidonScans(override val config: SourceConfig, private val http: Http) :
         return SeriesPage(list.map { it.copy(cover = cover(it.slug)) }, hasNext = false)
     }
 
+    /** The site's "Manga" type page: the Japanese series, apart from the manhwas that fill the rest. */
+    override suspend fun mangas(page: Int): SeriesPage =
+        PoseidonParser.genre(http.get("$base/genres/manga" + if (page > 1) "?page=$page" else ""), base)
+
     override suspend fun search(query: String, page: Int): SeriesPage {
         val url = buildString {
             append("$base/series")
@@ -147,6 +151,21 @@ object PoseidonParser {
             SeriesSummary(slug, title, cover)
         }
         val hasNext = document.select("nav[aria-label=Pagination] a:contains(Suivant)").isNotEmpty()
+        return SeriesPage(items, hasNext)
+    }
+
+    /** A genre or type page (/genres/manga): one card per series, then the pagination. */
+    fun genre(html: String, base: String): SeriesPage {
+        val document = Jsoup.parse(html, base)
+        val seen = HashSet<String>()
+        val items = document.select("ul li a[href*=/serie/]").mapNotNull { a ->
+            val slug = a.attr("href").substringAfter("/serie/", "").substringBefore("/").substringBefore("?")
+            val title = a.selectFirst("h2")?.text()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            if (slug.isBlank() || !seen.add(slug)) return@mapNotNull null
+            val cover = a.selectFirst("img")?.attr("src")?.takeIf { it.isNotBlank() }?.let { coverUrl(it, base) }
+            SeriesSummary(slug, title, cover)
+        }
+        val hasNext = document.select("a[href*=page=]:contains(Suivant)").isNotEmpty()
         return SeriesPage(items, hasNext)
     }
 

@@ -56,6 +56,8 @@ interface Source {
     val config: SourceConfig
     suspend fun popular(page: Int): SeriesPage
     suspend fun latest(page: Int): SeriesPage
+    /** Japanese mangas only (Découvrir › Mangas); a source without such a list gives none. */
+    suspend fun mangas(page: Int): SeriesPage = SeriesPage(emptyList(), hasNext = false)
     suspend fun search(query: String, page: Int): SeriesPage
     suspend fun details(slug: String): SeriesDetails
     suspend fun content(slug: String, chapter: ChapterInfo): ChapterContent
