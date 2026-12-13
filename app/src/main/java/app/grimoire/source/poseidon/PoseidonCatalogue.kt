@@ -137,6 +137,12 @@ class PoseidonCatalogue(private val base: String, private val http: Http) {
 
     suspend fun genres(): List<String> = genrePagesOrLoad().keys.toList()
 
+    /** The type of every series, as the site's type pages sort them. */
+    suspend fun types(): Map<String, SeriesType> = load().entries.associate { it.slug to it.type }
+
+    /** The type of a series if the catalogue is already in memory or on disk; never fetches. */
+    fun knownType(slug: String): SeriesType? = (data ?: read()?.also { data = it })?.bySlug?.get(slug)?.type
+
     private suspend fun genrePagesOrLoad(): Map<String, String> = genrePages ?: PoseidonParser.genreList(http.get("$base/genres"))
         .filterValues { it !in TYPE_PAGES }.also { genrePages = it }
 

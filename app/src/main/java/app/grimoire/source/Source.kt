@@ -94,6 +94,8 @@ interface Source {
     suspend fun popular(page: Int): SeriesPage
     suspend fun latest(page: Int): SeriesPage
     suspend fun search(query: String, page: Int): SeriesPage
+    /** Slug → type of the series the source lists, to sort the library into shelves; empty if unknown. */
+    suspend fun types(): Map<String, SeriesType> = emptyMap()
     /** The genres [browse] can filter on; empty for a source without filters. */
     suspend fun genres(): List<String> = emptyList()
     /**

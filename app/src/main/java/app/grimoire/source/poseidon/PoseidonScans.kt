@@ -10,6 +10,7 @@ import app.grimoire.source.OptionSpec
 import app.grimoire.source.SeriesDetails
 import app.grimoire.source.SeriesPage
 import app.grimoire.source.SeriesSummary
+import app.grimoire.source.SeriesType
 import app.grimoire.source.Source
 import app.grimoire.source.SourceConfig
 import app.grimoire.source.SourceException
@@ -69,6 +70,8 @@ class PoseidonScans(override val config: SourceConfig, private val http: Http) :
 
     override suspend fun browse(b: Browse, page: Int): SeriesPage = catalogue.browse(b, page)
 
+    override suspend fun types(): Map<String, SeriesType> = catalogue.types()
+
     override suspend fun search(query: String, page: Int): SeriesPage {
         val url = buildString {
             append("$base/series")
@@ -88,7 +91,14 @@ class PoseidonScans(override val config: SourceConfig, private val http: Http) :
         val chapters = PoseidonParser.chapters(http.get(seriesUrl(slug), rsc), showPremium)
             ?: PoseidonParser.chapters(http.get(seriesUrl(slug) + "?_=" + System.currentTimeMillis(), rsc), showPremium)
             ?: emptyList()
-        return info.copy(cover = cover(slug), chapters = chapters)
+        // A series listed on the site's Manga page is a manga, whatever its own page says.
+        val listed = runCatching { catalogue.knownType(slug) }.getOrNull()
+        val kind = when (listed) {
+            SeriesType.MANGA -> Kind.MANGA
+            SeriesType.MANHWA, SeriesType.MANHUA -> if (info.kind == Kind.MANGA) Kind.MANGA else Kind.WEBTOON
+            null -> info.kind
+        }
+        return info.copy(cover = cover(slug), chapters = chapters, kind = kind)
     }
 
     override suspend fun content(slug: String, chapter: ChapterInfo): ChapterContent {

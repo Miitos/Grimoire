@@ -136,6 +136,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         syncOnOpen()
         updates.checkOnOpen()
         if (System.currentTimeMillis() - app.settings.libraryCheckedAt > LIBRARY_CHECK_MS) refreshLibrary()
+        sortShelves()
+    }
+
+    /**
+     * Puts each library series on the right shelf, from the type its source gives (series added
+     * before the shelves existed were all filed as webtoons).
+     */
+    private fun sortShelves() {
+        if (!app.online.value) return
+        viewModelScope.launch {
+            val kinds = mutableMapOf<String, Kind>()
+            data.value.library.filter { it.source != Books.SOURCE }.groupBy { it.source }.forEach { (id, items) ->
+                val types = runCatching { app.sources.get(id)?.types().orEmpty() }.getOrDefault(emptyMap())
+                items.forEach { item ->
+                    val t = types[item.slug] ?: return@forEach
+                    val kind = if (t == SeriesType.MANGA) Kind.MANGA else Kind.WEBTOON
+                    if (kind != item.kind) kinds[item.key] = kind
+                }
+            }
+            if (kinds.isNotEmpty()) store.update(op = { d -> d.copy(library = d.library.map { i -> kinds[i.key]?.let { i.copy(kind = it) } ?: i }) })
+        }
     }
 
     fun onLeave() = store.flush()
@@ -229,6 +250,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val key = seriesKey(source, slug)
         val current = series[key] ?: SeriesView(app.cache.load(source, slug))
         series[key] = current
+        current.details?.let { d ->
+            if (data.value.library.any { it.key == key && it.kind != d.kind && d.kind == Kind.MANGA }) {
+                store.update(op = { x -> x.copy(library = x.library.map { if (it.key == key) it.copy(kind = d.kind) else it }) })
+            }
+        }
         if ((current.details != null && !force) || current.loading || !app.online.value) return Job().apply { complete() }
         series[key] = current.copy(loading = true, error = null)
         return viewModelScope.launch {
