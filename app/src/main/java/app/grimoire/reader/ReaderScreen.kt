@@ -217,6 +217,8 @@ private fun Page(model: Any, headers: Map<String, String>, modifier: Modifier, s
             if (image.width > 0) ratio = image.height.toFloat() / image.width
         },
         colorFilter = if (eink && app.settings.einkContrast) EInk.imageFilter else null,
+        // Pages are shrunk to the screen: the best filtering keeps their thin lines whole.
+        filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
         loading = { Box(Modifier.fillMaxWidth().heightIn(min = 420.dp), Alignment.Center) { Loading(color = if (eink) ink else ink.copy(alpha = 0.6f)) } },
         error = {
             Box(Modifier.fillMaxWidth().heightIn(min = 300.dp), Alignment.Center) {

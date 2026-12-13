@@ -40,12 +40,14 @@ object EInk {
         .any { it.orEmpty().contains("onyx", ignoreCase = true) || it.orEmpty().contains("boox", ignoreCase = true) }
 
     /**
-     * Images for a colour e-ink screen (Kaleido): its colours are pale and its contrast low, so
-     * pages and covers are shown a little more saturated and contrasted.
+     * Images for a colour e-ink screen (Kaleido): its colours are pale and its thin lines faint, so
+     * pages and covers are shown more saturated (colour only: no effect on black and white) and a
+     * little darker. The darkening keeps white as it is and every grey distinct: a contrast around
+     * mid-grey would turn the screentones of a manga white and its dark greys into black blocks.
      */
     val imageFilter: ColorFilter by lazy {
-        val c = 1.25f
-        val t = 128f * (1f - c)
+        val c = 1.15f
+        val t = 255f * (1f - c)
         val contrast = ColorMatrix(
             floatArrayOf(
                 c, 0f, 0f, 0f, t,
