@@ -9,6 +9,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -311,6 +314,14 @@ private fun ExploreTab(vm: MainViewModel, online: Boolean, banners: @Composable 
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
     )
     SourceChips(vm, vm.searchSource, online) { vm.search(text, it) }
+    // Above the cards, not inside them: it shows wherever the list is scrolled to.
+    if (open && online && enabled.isNotEmpty()) {
+        val max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
+        Column(Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            FiltersPanel(vm, f) { vm.search(text, filters = it) }
+            TextButton(onClick = { open = false }, modifier = Modifier.align(Alignment.End)) { Text("Fermer les filtres") }
+        }
+    }
     when {
         enabled.isEmpty() -> NoSource(vm)
         !online -> Empty("Hors ligne : Explorer a besoin d'internet.\nTa bibliothèque montre ce qui est téléchargé.")
@@ -319,7 +330,6 @@ private fun ExploreTab(vm: MainViewModel, online: Boolean, banners: @Composable 
             showSource = vm.searchSource == null && enabled.size > 1,
             emptyText = if (vm.query.isNotBlank()) "Aucun résultat pour « ${vm.query} »." else "Aucune série avec ces filtres.",
         ) {
-            if (open) FiltersPanel(vm, f) { vm.search(text, filters = it) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (vm.query.isNotBlank()) Text("« ${vm.query} »", fontWeight = FontWeight.Bold, fontSize = 14.sp)
