@@ -56,6 +56,13 @@ class Settings(context: Context) {
         get() = prefs.getFloat("menu_button_y", 1f)
         set(v) = prefs.edit().putFloat("menu_button_y", v).apply()
 
+    private val tucked = mutableStateOf(prefs.getBoolean("menu_button_tucked", false))
+
+    /** The menu button is put away on the side: only a thin tab shows at the screen's edge. */
+    var menuButtonTucked: Boolean
+        get() = tucked.value
+        set(v) { tucked.value = v; prefs.edit().putBoolean("menu_button_tucked", v).apply() }
+
     /** Page colours of the book reader ([app.grimoire.book.BookTheme]); "auto" follows the app. */
     var bookTheme: String
         get() = prefs.getString("book_theme", "auto") ?: "auto"

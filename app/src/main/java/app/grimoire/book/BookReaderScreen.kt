@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
@@ -181,6 +183,12 @@ fun BookReaderScreen(model: BookReaderModel, onBack: () -> Unit) {
                             FilterChip(model.paged, { model.setMode(true) }, { Text("Pages", maxLines = 1) })
                             FilterChip(!model.paged, { model.setMode(false) }, { Text("Défilement", maxLines = 1) })
                         }
+                        IconButton(onClick = { app.settings.menuButtonTucked = !app.settings.menuButtonTucked }) {
+                            Icon(
+                                if (app.settings.menuButtonTucked) Icons.Default.Menu else Icons.Default.VisibilityOff,
+                                if (app.settings.menuButtonTucked) "Ressortir le bouton du menu" else "Ranger le bouton du menu sur le côté",
+                            )
+                        }
                         IconButton(onClick = { model.changeTextSize(-1) }) { Icon(Icons.Default.TextDecrease, "Texte plus petit") }
                         IconButton(onClick = { model.changeTextSize(1) }) { Icon(Icons.Default.TextIncrease, "Texte plus grand") }
                     }
@@ -238,11 +246,18 @@ private fun MenuButton(app: GrimoireApp, page: PageColors, eink: Boolean, onClic
     val background = Color(android.graphics.Color.parseColor(page.background))
     var x by remember { mutableFloatStateOf(settings.menuButtonX.coerceIn(0f, 1f)) }
     var y by remember { mutableFloatStateOf(settings.menuButtonY.coerceIn(0f, 1f)) }
+    val density = LocalDensity.current
+    // Dragged on past the left or right edge by this much, the button is put away on that side.
+    val tuckPx = with(density) { 28.dp.toPx() }
+    if (settings.menuButtonTucked) {
+        TuckedTab(x, y, text, background, eink, tuckPx, onClick, onPull = { settings.menuButtonTucked = false })
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         val size = 44.dp
-        val density = LocalDensity.current
         val freeX = with(density) { (maxWidth - size).toPx() }.coerceAtLeast(0f)
         val freeY = with(density) { (maxHeight - size).toPx() }.coerceAtLeast(0f)
+        var past by remember { mutableFloatStateOf(0f) }
         Box(
             Modifier
                 .offset { IntOffset((x * freeX).roundToInt(), (y * freeY).roundToInt()) }
@@ -252,9 +267,25 @@ private fun MenuButton(app: GrimoireApp, page: PageColors, eink: Boolean, onClic
                 .background(if (eink) background else background.copy(alpha = 0.35f))
                 .border(1.5.dp, if (eink) text else text.copy(alpha = 0.35f), CircleShape)
                 .pointerInput(freeX, freeY) {
-                    detectDragGestures(onDragEnd = { settings.menuButtonX = x; settings.menuButtonY = y }) { change, drag ->
+                    detectDragGestures(
+                        onDragStart = { past = 0f },
+                        onDragEnd = {
+                            settings.menuButtonX = x
+                            settings.menuButtonY = y
+                            if (kotlin.math.abs(past) > tuckPx) settings.menuButtonTucked = true
+                        },
+                    ) { change, drag ->
                         change.consume()
-                        if (freeX > 0f) x = (x + drag.x / freeX).coerceIn(0f, 1f)
+                        if (freeX > 0f) {
+                            val wanted = x + drag.x / freeX
+                            // Pushing on against an edge counts towards putting the button away.
+                            past = when {
+                                wanted < 0f -> past + drag.x
+                                wanted > 1f -> past + drag.x
+                                else -> 0f
+                            }
+                            x = wanted.coerceIn(0f, 1f)
+                        }
                         if (freeY > 0f) y = (y + drag.y / freeY).coerceIn(0f, 1f)
                     }
                 }
@@ -262,6 +293,42 @@ private fun MenuButton(app: GrimoireApp, page: PageColors, eink: Boolean, onClic
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Default.Menu, "Afficher le menu", tint = if (eink) text else text.copy(alpha = 0.55f))
+        }
+    }
+}
+
+/**
+ * The menu button put away: a thin tab against the edge it was pushed to. A tap shows the menu;
+ * pulling it towards the middle of the page brings the button back.
+ */
+@Composable
+private fun TuckedTab(x: Float, y: Float, text: Color, background: Color, eink: Boolean, pullPx: Float, onClick: () -> Unit, onPull: () -> Unit) {
+    val right = x >= 0.5f
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(vertical = 12.dp)) {
+        val tall = 56.dp
+        val touch = 28.dp
+        val density = LocalDensity.current
+        val freeY = with(density) { (maxHeight - tall).toPx() }.coerceAtLeast(0f)
+        var pulled by remember { mutableFloatStateOf(0f) }
+        Box(
+            Modifier
+                .align(if (right) Alignment.TopEnd else Alignment.TopStart)
+                .offset { IntOffset(0, (y * freeY).roundToInt()) }
+                .size(touch, tall)
+                .pointerInput(right) {
+                    detectDragGestures(onDragStart = { pulled = 0f }, onDragEnd = { if (pulled > pullPx) onPull() }) { change, drag ->
+                        change.consume()
+                        pulled += if (right) -drag.x else drag.x
+                    }
+                }
+                .clickable(onClick = onClick),
+            contentAlignment = if (right) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            val shape = if (right) RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp) else RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
+            Box(
+                Modifier.size(8.dp, tall).clip(shape)
+                    .background(if (eink) text else text.copy(alpha = 0.3f)),
+            )
         }
     }
 }
